@@ -1,11 +1,12 @@
 # Foldopia
 
-A generator of paper-folding puzzles. Fold an 8×8 printed sheet along grid lines and
-cell diagonals into a 4×4 square that is solid dark on one side and solid light on
-the other. Every generated sheet comes with a step-by-step solution and is solvable
-by construction.
+Foldopia is an independent level generator for printable paper-folding puzzles,
+inspired by Manifold. Fold an 8×8 printed sheet along grid lines and cell
+diagonals into a 4×4 square with one solid dark side and one solid light side.
+Every puzzle is solvable by construction and comes with a step-by-step solution.
+Download puzzles and solutions as printable PDFs.
 
-The hosted version is at <https://foldopia.projlet.com>.
+[Open Foldopia](https://foldopia.projlet.com/)
 
 ## Getting started
 
