@@ -5,7 +5,7 @@
 // Usage: node scripts/build.mjs [--watch] [--serve=PORT]
 
 import { build, context } from 'esbuild';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildGeneratorWasm, generatorSource } from './build-wasm.mjs';
@@ -19,6 +19,8 @@ const watch = process.argv.includes('--watch');
 const serve = process.argv.find(arg => arg.startsWith('--serve='));
 // Set on hosted builds to emit the public language routes and use the custom domain.
 const siteDomain = process.env.SITE_DOMAIN ?? '';
+const googleVerification = 'google664f839197427069.html';
+const publishGoogleVerification = siteDomain === 'foldopia.projlet.com';
 if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(siteDomain)) {
   throw new Error('Expected a hostname in SITE_DOMAIN');
 }
@@ -57,7 +59,11 @@ const workerSource = {
       return {
         contents: `export default ${JSON.stringify(out.outputFiles[0].text)};`,
         loader: 'js',
-        watchFiles: [manifest, generatorSource, ...pageFiles, ...Object.keys(out.metafile.inputs).map(f => resolve(root, f))],
+        watchFiles: [
+          manifest, generatorSource, ...pageFiles,
+          ...(publishGoogleVerification ? [join(src, googleVerification)] : []),
+          ...Object.keys(out.metafile.inputs).map(f => resolve(root, f)),
+        ],
       };
     });
   },
@@ -163,6 +169,10 @@ ${markup}${script}
   const full = siteDomain ? render('en', true) : render('ru', false);
   await mkdir(dist, { recursive: true });
   const outputs = [writeFile(join(dist, 'index.html'), full), writeFile(join(dist, 'artifact.html'), fragment)];
+  const verificationOutput = join(dist, googleVerification);
+  outputs.push(publishGoogleVerification
+    ? copyFile(join(src, googleVerification), verificationOutput)
+    : rm(verificationOutput, { force: true }));
   if (siteDomain) {
     await Promise.all([russianPage, oldEnglishPage].map(file => mkdir(dirname(file), { recursive: true })));
     const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
