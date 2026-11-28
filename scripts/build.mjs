@@ -19,8 +19,8 @@ const watch = process.argv.includes('--watch');
 const serve = process.argv.find(arg => arg.startsWith('--serve='));
 // Set on hosted builds to emit the public language routes and use the custom domain.
 const siteDomain = process.env.SITE_DOMAIN ?? '';
-const googleVerification = 'google664f839197427069.html';
-const publishGoogleVerification = siteDomain === 'foldopia.projlet.com';
+const verificationFiles = ['google664f839197427069.html', 'yandex_3ea135f53793673b.html'];
+const publishVerificationFiles = siteDomain === 'foldopia.projlet.com';
 if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(siteDomain)) {
   throw new Error('Expected a hostname in SITE_DOMAIN');
 }
@@ -61,7 +61,7 @@ const workerSource = {
         loader: 'js',
         watchFiles: [
           manifest, generatorSource, ...pageFiles,
-          ...(publishGoogleVerification ? [join(src, googleVerification)] : []),
+          ...(publishVerificationFiles ? verificationFiles.map(file => join(src, file)) : []),
           ...Object.keys(out.metafile.inputs).map(f => resolve(root, f)),
         ],
       };
@@ -169,10 +169,10 @@ ${markup}${script}
   const full = siteDomain ? render('en', true) : render('ru', false);
   await mkdir(dist, { recursive: true });
   const outputs = [writeFile(join(dist, 'index.html'), full), writeFile(join(dist, 'artifact.html'), fragment)];
-  const verificationOutput = join(dist, googleVerification);
-  outputs.push(publishGoogleVerification
-    ? copyFile(join(src, googleVerification), verificationOutput)
-    : rm(verificationOutput, { force: true }));
+  for (const file of verificationFiles) {
+    const output = join(dist, file);
+    outputs.push(publishVerificationFiles ? copyFile(join(src, file), output) : rm(output, { force: true }));
+  }
   if (siteDomain) {
     await Promise.all([russianPage, oldEnglishPage].map(file => mkdir(dirname(file), { recursive: true })));
     const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
