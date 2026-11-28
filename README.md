@@ -42,9 +42,10 @@ fragment never includes it. The snippet is published as part of the page, so do 
 put secrets in it and only accept code from trusted sources.
 
 GitHub Pages sets `SITE_DOMAIN=foldopia.projlet.com` at build time. This produces
-Russian at `/`, English at `/en/`, and discovery files at `/robots.txt` and
-`/sitemap.xml`. Each public URL serves its language directly, with a link to the
-other language. To preview that build, run `SITE_DOMAIN=foldopia.projlet.com make dev`.
+English at `/`, Russian at `/ru/`, and discovery files at `/robots.txt` and
+`/sitemap.xml`. Each public page links to the other language. The previous
+English URL `/en/` redirects to `/`. To preview that build, run
+`SITE_DOMAIN=foldopia.projlet.com make dev`.
 
 | command | what it does |
 |---------|--------------|

@@ -24,19 +24,21 @@ if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\
 }
 
 const locales = {
-  ru: {
-    path: '/', name: 'Русский',
-    title: 'Foldopia — бумажные головоломки для печати',
-    description: 'Создавайте головоломки со складыванием бумаги: превратите лист 8×8 в квадрат 4×4. Скачивайте задания в PDF для печати с пошаговыми решениями.',
-  },
   en: {
-    path: '/en/', name: 'English',
+    path: '/', name: 'English',
     title: 'Foldopia — Printable Paper-Folding Puzzles',
     description: 'Generate paper-folding puzzles: fold an 8×8 sheet into a 4×4 square. Download printable PDF puzzles with step-by-step solutions.',
+  },
+  ru: {
+    path: '/ru/', name: 'Русский',
+    title: 'Foldopia — бумажные головоломки для печати',
+    description: 'Создавайте головоломки со складыванием бумаги: превратите лист 8×8 в квадрат 4×4. Скачивайте задания в PDF для печати с пошаговыми решениями.',
   },
 };
 const languages = Object.keys(locales);
 const publicUrl = language => 'https://' + siteDomain + locales[language].path;
+const russianPage = join(dist, locales.ru.path, 'index.html');
+const oldEnglishPage = join(dist, 'en', 'index.html');
 
 const common = { bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', minify: !watch, logLevel: 'warning' };
 
@@ -99,7 +101,23 @@ function pageMetadata(language) {
     '<link rel="canonical" href="' + publicUrl(language) + '">',
     ...languages.map(alternate => '<link rel="alternate" hreflang="' + alternate
       + '" href="' + publicUrl(alternate) + '">'),
+    '<link rel="alternate" hreflang="x-default" href="' + publicUrl('en') + '">',
   ].join('\n');
+}
+
+function englishRedirect() {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Foldopia</title>
+<link rel="canonical" href="${publicUrl('en')}">
+<script>location.replace('/' + location.search + location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0; url=/"></noscript>
+</head>
+<body><a href="/">Continue to Foldopia</a></body>
+</html>
+`;
 }
 
 async function writePages(appJs) {
@@ -142,24 +160,25 @@ ${markup}${script}
   // The artifact host wraps the page itself; the extra meta promises that the side gutter clears system bars.
   const artifactMetadata = siteDomain ? '<title>Foldopia</title>\n<meta name="robots" content="noindex">' : '<title>Foldopia</title>';
   const fragment = `${head(artifactMetadata)}<meta name="claude:viewport-fit-sides" content="cover">\n${style}\n\n${body}${script}\n`;
-  const full = render('ru', Boolean(siteDomain));
+  const full = siteDomain ? render('en', true) : render('ru', false);
   await mkdir(dist, { recursive: true });
   const outputs = [writeFile(join(dist, 'index.html'), full), writeFile(join(dist, 'artifact.html'), fragment)];
   if (siteDomain) {
-    await mkdir(join(dist, 'en'), { recursive: true });
+    await Promise.all([russianPage, oldEnglishPage].map(file => mkdir(dirname(file), { recursive: true })));
     const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
       + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
       + languages.map(language => '  <url><loc>' + publicUrl(language) + '</loc></url>\n').join('')
       + '</urlset>\n';
     outputs.push(
-      writeFile(join(dist, 'en', 'index.html'), render('en', true)),
+      writeFile(russianPage, render('ru', true)),
+      writeFile(oldEnglishPage, englishRedirect()),
       writeFile(join(dist, 'CNAME'), siteDomain + '\n'),
       writeFile(join(dist, 'sitemap.xml'), sitemap),
       writeFile(join(dist, 'robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: https://' + siteDomain + '/sitemap.xml\n'),
     );
   } else {
-    for (const file of ['en/index.html', 'CNAME', 'sitemap.xml', 'robots.txt']) {
-      outputs.push(rm(join(dist, file), { force: true }));
+    for (const file of [russianPage, oldEnglishPage, ...['CNAME', 'sitemap.xml', 'robots.txt'].map(name => join(dist, name))]) {
+      outputs.push(rm(file, { force: true }));
     }
   }
   await Promise.all(outputs);
