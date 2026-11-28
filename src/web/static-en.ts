@@ -1,5 +1,6 @@
 export const staticEnglish: Readonly<Record<string, string>> = {
-  "intro": "Paper-folding puzzle generator. Fold an 8×8 sheet along grid lines and cell diagonals into a 4×4 square with a solid dark side and a solid light side. Download a printable PDF with a step-by-step solution.",
+  "intro": "Level generator for paper-folding puzzles. Print the PDF and fold an 8×8 sheet along grid lines and cell diagonals into a 4×4 square with a solid dark side and a solid light side. Each puzzle includes a step-by-step solution.",
+  "inspiration": "Foldopia is an independent level generator for paper-folding puzzles. The project was inspired by Manifold, published in Russian as «Квадригами».",
   "puzzleCode": "Puzzle code",
   "difficulty": "Difficulty",
   "doubleSided": "Two-sided puzzle",

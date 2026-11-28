@@ -28,12 +28,12 @@ if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\
 const locales = {
   en: {
     path: '/', name: 'English',
-    title: 'Foldopia — Printable Paper-Folding Puzzles',
+    title: 'Foldopia — Printable Paper-Folding Puzzle Generator',
     description: 'Generate paper-folding puzzles: fold an 8×8 sheet into a 4×4 square. Download printable PDF puzzles with step-by-step solutions.',
   },
   ru: {
     path: '/ru/', name: 'Русский',
-    title: 'Foldopia — бумажные головоломки для печати',
+    title: 'Foldopia — генератор бумажных головоломок для печати',
     description: 'Создавайте головоломки со складыванием бумаги: превратите лист 8×8 в квадрат 4×4. Скачивайте задания в PDF для печати с пошаговыми решениями.',
   },
 };
