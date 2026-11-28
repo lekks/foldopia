@@ -57,6 +57,56 @@ function setStatus(id: string, message?: () => string): void {
   element.textContent = message?.() ?? '';
 }
 
+type FeedbackState = 'idle' | 'feedbackSending' | 'feedbackSent' | 'feedbackFailed';
+
+const feedbackForm = document.querySelector<HTMLFormElement>('#feedbackForm');
+if (feedbackForm) {
+  const fields = feedbackForm.querySelector('fieldset')!;
+  let feedbackState: FeedbackState = 'idle';
+
+  function setFeedbackState(state: FeedbackState): void {
+    feedbackState = state;
+    fields.disabled = state === 'feedbackSending';
+    setStatus('feedbackStatus', state === 'idle' ? undefined : () => messages[language][state]);
+  }
+
+  feedbackForm.addEventListener('input', () => {
+    if (feedbackState !== 'feedbackSending') setFeedbackState('idle');
+  });
+  feedbackForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (feedbackState === 'feedbackSending') return;
+
+    const data = new FormData(feedbackForm);
+    if (input('feedbackPuzzle').checked && gen.state.kind === 'ready') {
+      const url = new URL(location.pathname, location.origin);
+      url.hash = encodeURIComponent(puzzleCode(gen.state.puzzle));
+      data.set('puzzle', url.href);
+    }
+
+    setFeedbackState('feedbackSending');
+    try {
+      const response = await fetch(feedbackForm.action, {
+        method: 'POST',
+        body: data,
+        headers: { Accept: 'application/json' },
+        credentials: 'omit',
+        referrerPolicy: 'strict-origin',
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) {
+        setFeedbackState('feedbackFailed');
+        return;
+      }
+      feedbackForm.reset();
+      setFeedbackState('feedbackSent');
+    } catch {
+      setFeedbackState('feedbackFailed');
+    }
+  });
+  $('feedback').hidden = false;
+}
+
 function renderGenerationStatus(): void {
   const text = messages[language];
   const state = gen.state;

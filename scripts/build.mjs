@@ -19,6 +19,10 @@ const watch = process.argv.includes('--watch');
 const serve = process.argv.find(arg => arg.startsWith('--serve='));
 // Set on hosted builds to emit the public language routes and use the custom domain.
 const siteDomain = process.env.SITE_DOMAIN ?? '';
+const feedbackFormId = process.env.FEEDBACK_FORM_ID ?? '';
+if (feedbackFormId && !/^[a-z0-9]+$/.test(feedbackFormId)) {
+  throw new Error('Expected a Formspree form ID in FEEDBACK_FORM_ID');
+}
 const verificationFiles = ['google664f839197427069.html', 'yandex_3ea135f53793673b.html'];
 const publishVerificationFiles = siteDomain === 'foldopia.projlet.com';
 if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(siteDomain)) {
@@ -142,13 +146,18 @@ async function writePages(appJs) {
   const head = metadata => headTemplate.replace('<!-- FOLDOPIA_METADATA -->', () => metadata)
     .replace('<!-- FOLDOPIA_FAVICON -->', icon);
   const body = template.replace('<!-- FOLDOPIA_VERSION -->', buildVersion);
+  const feedbackMarkup = /<!-- FOLDOPIA_FEEDBACK_START -->([\s\S]*?)<!-- FOLDOPIA_FEEDBACK_END -->/;
+  const withoutFeedback = body.replace(feedbackMarkup, '');
   const analytics = process.env.ANALYTICS_HTML || '';
   const style = `<style>\n${css}</style>`;
   const script = `<script>${safeScript(appJs)}</script>`;
   const render = (language, hosted) => {
     const lang = hosted ? 'lang="' + language + '" data-page-language="' + language + '"' : 'lang="' + language + '"';
     const metadata = hosted ? pageMetadata(language) : '<title>Foldopia</title>';
-    const markup = hosted ? localizeBody(body, language, translations) : body;
+    const pageBody = hosted && feedbackFormId
+      ? body.replace(feedbackMarkup, (_, form) => form.replace('FOLDOPIA_FORM_ID', feedbackFormId))
+      : withoutFeedback;
+    const markup = hosted ? localizeBody(pageBody, language, translations) : pageBody;
     return `<!doctype html>
 <html ${lang}>
 <head>
@@ -165,7 +174,7 @@ ${markup}${script}
   };
   // The artifact host wraps the page itself; the extra meta promises that the side gutter clears system bars.
   const artifactMetadata = siteDomain ? '<title>Foldopia</title>\n<meta name="robots" content="noindex">' : '<title>Foldopia</title>';
-  const fragment = `${head(artifactMetadata)}<meta name="claude:viewport-fit-sides" content="cover">\n${style}\n\n${body}${script}\n`;
+  const fragment = `${head(artifactMetadata)}<meta name="claude:viewport-fit-sides" content="cover">\n${style}\n\n${withoutFeedback}${script}\n`;
   const full = siteDomain ? render('en', true) : render('ru', false);
   await mkdir(dist, { recursive: true });
   const outputs = [writeFile(join(dist, 'index.html'), full), writeFile(join(dist, 'artifact.html'), fragment)];

@@ -42,6 +42,12 @@ variable of the same name. Without it, no analytics snippet is added; the artifa
 fragment never includes it. The snippet is published as part of the page, so do not
 put secrets in it and only accept code from trusted sources.
 
+GitHub Pages uses the public Formspree form ID `maeozdrd` for feedback. To use a
+different form, set the GitHub repository variable `FEEDBACK_FORM_ID` to the ID
+from its endpoint (`https://formspree.io/f/<id>`). Configure the recipient address
+and allowed domain in Formspree. To preview the layout with a placeholder ID, run
+`SITE_DOMAIN=foldopia.projlet.com FEEDBACK_FORM_ID=example make dev`.
+
 GitHub Pages sets `SITE_DOMAIN=foldopia.projlet.com` at build time. This produces
 English at `/`, Russian at `/ru/`, and discovery files at `/robots.txt` and
 `/sitemap.xml`. Each public page links to the other language. The previous

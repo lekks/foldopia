@@ -32,7 +32,7 @@ h1 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 5vw, 
 h1 span { display: inline-block; padding: 0 .12em; background: var(--sheet); color: var(--paper-black); }
 .lede { margin: 8px 0 0; color: var(--muted); max-width: 60ch; }
 a#language { color: var(--ink); }
-h2 { font-family: var(--display); font-weight: 500; font-size: 17px; margin: 0; }
+h2, .section-title { font-family: var(--display); font-weight: 500; font-size: 17px; margin: 0; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; padding: 16px; background: var(--surface); border: 1px solid var(--line); }
 .field { display: grid; gap: 6px; }
@@ -99,13 +99,29 @@ figcaption b { color: var(--ink); font-weight: 600; }
 .howto ol { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 6px; max-width: 75ch; }
 .howto p { margin: 8px 0 0; max-width: 75ch; color: var(--muted); }
 .hidden-sol { padding: 18px; background: var(--surface); border: 1px dashed var(--line); color: var(--muted); }
+#feedback summary { cursor: pointer; width: fit-content; }
+#feedback form { margin-top: 12px; }
+#feedback fieldset { min-width: 0; margin: 0; }
+#feedback .feedback-message { flex-basis: 100%; }
+#feedback textarea, #feedback input[type=email] {
+  width: 100%; padding: 7px 10px; font: 15px var(--body);
+  color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+}
+#feedback textarea { resize: vertical; }
+#feedback input[type=email] { height: 38px; }
+#feedback .check { height: auto; min-height: 38px; }
+#feedback .check input { flex: none; }
+#feedback form > .note { margin-top: 12px; }
+#feedbackStatus { margin: 0; min-height: 0; }
+#feedbackStatus:not(:empty) { margin-top: 8px; }
+
 footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 4px; }
 .note { font-size: 13px; color: var(--muted); max-width: 70ch; margin: 0; }
 .toast { font-size: 13px; color: var(--muted); min-height: 1.5em; }
 
 @media print {
   body { background: #fff; padding: 0; }
-  .controls, .steps-section, .print-section, header .lede, #language, .toast, .note { display: none !important; }
+  .controls, .steps-section, .print-section, #feedback, header .lede, #language, .toast, .note { display: none !important; }
   .board { grid-template-columns: 1fr 1fr; }
 }
 #printMsg:empty { display: none; }

@@ -183,6 +183,29 @@
     </div>
   </section>
 
+  <!-- FOLDOPIA_FEEDBACK_START -->
+  <details id="feedback" hidden>
+    <summary><span class="section-title" data-i18n="feedback">Обратная связь</span></summary>
+    <form id="feedbackForm" action="https://formspree.io/f/FOLDOPIA_FORM_ID" method="post">
+      <fieldset class="controls">
+        <div class="field feedback-message">
+          <label for="feedbackMessage"><span data-i18n="feedbackMessage">Сообщение</span></label>
+          <textarea id="feedbackMessage" name="message" required maxlength="4000" rows="3"></textarea>
+        </div>
+        <div class="field">
+          <label for="feedbackEmail"><span data-i18n="feedbackEmail">Email для ответа (необязательно)</span></label>
+          <input id="feedbackEmail" type="email" name="email" autocomplete="email" maxlength="254">
+        </div>
+        <label class="check"><input id="feedbackPuzzle" type="checkbox"> <span data-i18n="feedbackPuzzle">Приложить ссылку на головоломку, если она готова</span></label>
+        <div class="spacer"></div>
+        <button type="submit"><span data-i18n="feedbackSend">Отправить</span></button>
+      </fieldset>
+      <p class="note" data-i18n="feedbackProvider">Сообщение отправляется через Formspree.</p>
+      <p class="toast" id="feedbackStatus" role="status"></p>
+    </form>
+  </details>
+  <!-- FOLDOPIA_FEEDBACK_END -->
+
   <footer>
     <p class="note"><span data-i18n="inspiration">Foldopia — независимый генератор уровней для бумажных головоломок. Проект вдохновлён игрой Manifold, изданной на русском под названием «Квадригами».</span></p>
     <span id="buildVersion"><span data-i18n="version">Версия</span> <!-- FOLDOPIA_VERSION --></span>

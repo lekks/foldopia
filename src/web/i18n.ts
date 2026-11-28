@@ -41,6 +41,9 @@ export const formatNumber = (n: number, language: Language): string =>
 
 export const messages = {
   ru: {
+    feedbackSending: 'Отправляю…',
+    feedbackSent: 'Сообщение отправлено.',
+    feedbackFailed: 'Не удалось отправить сообщение. Попробуйте ещё раз.',
     sheetFront: 'Лицевая сторона листа',
     sheetBack: 'Оборот листа',
     foldCount: (count: string, upper: number) => `${count} ${upper < 5 ? 'сгиба' : 'сгибов'}`,
@@ -111,6 +114,9 @@ export const messages = {
     solvable: "решаемо",
   },
   en: {
+    feedbackSending: 'Sending…',
+    feedbackSent: 'Message sent.',
+    feedbackFailed: 'Could not send your message. Please try again.',
     sheetFront: 'Front of sheet',
     sheetBack: 'Back of sheet',
     foldCount: (count: string) => `${count} ${count === '1' ? 'fold' : 'folds'}`,
