@@ -124,6 +124,20 @@ lines up front to back.
 | 4.2 | Animated fold preview per step |
 | 4.3 | Interactive "fold it yourself" mode on the same engine, with hints from the solver |
 
+### First puzzle, feedback and sharing
+
+| # | Deliverable |
+|---|-------------|
+| 4.4 | Put a **Try your first puzzle** button near the top of both language versions. Link to an original beginner puzzle as a printable PDF at a stable URL, with short folding instructions and a separate step-by-step solution. |
+| 4.5 | ✅ Short feedback form in both languages for bug reports, printing or folding problems, and suggestions. Visitors can include a puzzle link and a reply email. The form shows whether the message was sent. |
+| 4.6 | Add **Share this puzzle** to copy a link that opens the puzzle currently on the board. Follow the versioning in 1.4 for links to published puzzles. |
+| 4.7 | Add an Open Graph preview for links to Foldopia. Use an original puzzle sheet and show the folded square beside it. |
+| 4.8 | Add Yandex Metrica goals for PDF download starts and successful share-link copies. Compare the share of visits with either action by traffic source. |
+| 4.9 | Share the starter puzzle with paper-folding and puzzle communities. Link to Foldopia for more puzzles and ask whether the instructions were easy to follow. |
+
+With the feedback form in place, the next release in this section includes the
+sample PDF, its home-page button, and download tracking.
+
 ---
 
 ## Phase 5: Extensions

@@ -23,7 +23,7 @@ const feedbackFormId = process.env.FEEDBACK_FORM_ID ?? '';
 if (feedbackFormId && !/^[a-z0-9]+$/.test(feedbackFormId)) {
   throw new Error('Expected a Formspree form ID in FEEDBACK_FORM_ID');
 }
-const verificationFiles = ['google664f839197427069.html', 'yandex_3ea135f53793673b.html'];
+const verificationFiles = ['google664f839197427069.html', 'yandex_3ea135f53793673b.html', 'BingSiteAuth.xml'];
 const publishVerificationFiles = siteDomain === 'foldopia.projlet.com';
 if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(siteDomain)) {
   throw new Error('Expected a hostname in SITE_DOMAIN');
