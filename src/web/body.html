@@ -1,21 +1,50 @@
 <div class="wrap">
   <header>
-    <div>
-      <h1>Fold<span>opia</span></h1>
-      <p class="lede"><span data-i18n="intro">Генератор уровней для бумажных головоломок. Распечатайте PDF и сложите лист 8×8 по линиям сетки и диагоналям клеток в квадрат 4×4 с однотонной тёмной и светлой сторонами. К каждому заданию есть пошаговое решение.</span></p>
-    </div>
+    <h1>Fold<span>opia</span></h1>
     <!-- FOLDOPIA_LANGUAGE_START -->
     <select id="language" data-i18n-aria-label="language" aria-label="Язык">
       <option value="ru" lang="ru">Русский</option>
       <option value="en" lang="en">English</option>
     </select>
     <!-- FOLDOPIA_LANGUAGE_END -->
+    <p class="lede"><span data-i18n="intro">Foldopia — независимый генератор уровней для головоломок со складыванием бумаги, вдохновлённый Manifold («Квадригами»). Создавайте новые задания, скачивайте листы для печати и открывайте пошаговые решения. Распечатайте PDF, вырежьте задания и сложите каждый лист 8×8 в квадрат 4×4 с однотонной тёмной и светлой сторонами.</span></p>
   </header>
+
+  <section id="batchSection" class="print-section" aria-labelledby="batchTitle">
+    <h2 id="batchTitle"><span data-i18n="batch">Лист заданий</span></h2>
+    <div class="controls batch-actions">
+      <div class="field">
+        <label for="batchCount"><span data-i18n="batchCount">Количество заданий</span></label>
+        <input id="batchCount" type="number" min="1" max="50" value="6">
+      </div>
+      <div class="field">
+        <label for="batchCell"><span data-i18n="batchCell">Размер клетки</span></label>
+        <select id="batchCell">
+          <option value="8" selected data-cell-label="batch">8 мм · квадрат 32 мм</option>
+          <option value="9" data-cell-label="batch">9 мм · квадрат 36 мм</option>
+          <option value="10" data-cell-label="batch">10 мм · квадрат 40 мм</option>
+        </select>
+      </div>
+      <button id="batchPreviewButton" type="button"><span data-i18n="generateBatch">Создать лист</span></button>
+      <button id="batchCancel" class="ghost" type="button" hidden><span data-i18n="cancel">Отменить</span></button>
+      <div class="batch-downloads" id="batchPreview" hidden>
+        <button id="batchPdf" type="button"><span data-i18n="downloadBatch">Скачать лист (PDF)</span></button>
+        <button id="batchAnswers" class="ghost" type="button"><span data-i18n="openAnswers">Открыть решения в новой вкладке</span></button>
+      </div>
+      <p class="note"><span data-i18n="batchNote">Сложность и начальный номер берутся из настроек ниже. Лист всегда односторонний.</span></p>
+      <p class="toast" id="batchMsg" role="status" hidden></p>
+      <details class="batch-preview" id="batchDetails" hidden>
+        <summary><span data-i18n="previewBatch">Предпросмотр листа</span></summary>
+        <a id="batchOpen" target="_blank" rel="noopener"><span data-i18n="openPdf">Открыть лист в новой вкладке</span></a>
+        <iframe id="batchFrame" data-i18n-title="previewTitle" title="Предпросмотр PDF с заданиями" loading="lazy"></iframe>
+      </details>
+    </div>
+  </section>
 
   <section class="controls" data-i18n-aria-label="settings" aria-label="Параметры">
     <div class="field">
       <label for="seed"><span data-i18n="puzzleCode">Код задания</span></label>
-      <input id="seed" type="text" value="D-101" placeholder="D-101" maxlength="16" autocomplete="off" spellcheck="false">
+      <input id="seed" type="text" value="A-101" placeholder="A-101" maxlength="16" autocomplete="off" spellcheck="false">
     </div>
     <div class="field">
       <label for="profile"><span data-i18n="difficulty">Сложность</span></label>
@@ -31,7 +60,34 @@
     <div class="spacer"></div>
     <button id="prev" class="ghost" type="button" data-i18n-aria-label="previous" aria-label="Предыдущее задание">←</button>
     <button id="next" type="button"><span data-i18n="newPuzzle">Новое задание</span></button>
+    <div class="puzzle-help">
+      <details>
+        <summary><span data-i18n="foldHelpTitle">Какие бывают сгибы?</span></summary>
+        <p><strong><span data-i18n="fullFoldLabel">Целый сгиб.</span></strong> <span data-i18n="fullFoldHelp">Переворачивается вся стопка по одну сторону линии.</span></p>
+        <p><strong><span data-i18n="partialFoldLabel">Сгиб части слоёв.</span></strong> <span data-i18n="partialFoldHelp">Поднимается только верхний или нижний клапан, который держится за остальное по линии сгиба.</span></p>
+        <p><strong><span data-i18n="tuckFoldLabel">Задвигание.</span></strong> <span data-i18n="tuckFoldHelp">Клапан уходит в карман между слоями.</span></p>
+        <p><span data-i18n="foldCheckHelp">Генератор проверяет, что после каждого сгиба бумага складывается плоско, а слои не проходят друг сквозь друга.</span></p>
+      </details>
+      <details>
+        <summary><span data-i18n="decoyHelpTitle">Что такое ложные клетки?</span></summary>
+        <p><span data-i18n="decoyHelp">Это тёмные и светлые грани, которые при правильном складывании скрываются внутри квадрата.</span></p>
+      </details>
+    </div>
   </section>
+
+  <section class="board" id="board" data-i18n-aria-label="sheet" aria-label="Лист" aria-live="polite">
+    <figure>
+      <figcaption><b><span data-i18n="front">Лицевая сторона</span></b><span id="capNo"></span></figcaption>
+      <div class="sheet" id="front"></div>
+    </figure>
+    <figure id="backPreview">
+      <figcaption><b><span data-i18n="back">Оборот</span></b><span><span data-i18n="backHint">перевёрнут как страница, справа налево</span></span></figcaption>
+      <div class="sheet" id="back"></div>
+    </figure>
+  </section>
+
+  <div class="meta" id="meta"></div>
+
   <section class="controls" data-i18n-aria-label="appearance" aria-label="Оформление задания">
     <div class="field">
       <span class="lab" id="colorLab"><span data-i18n="neutralColor">Цвет нейтральных клеток</span></span>
@@ -56,19 +112,6 @@
     </div>
   </section>
 
-  <section class="board" id="board" data-i18n-aria-label="sheet" aria-label="Лист" aria-live="polite">
-    <figure>
-      <figcaption><b><span data-i18n="front">Лицевая сторона</span></b><span id="capNo"></span></figcaption>
-      <div class="sheet" id="front"></div>
-    </figure>
-    <figure id="backPreview">
-      <figcaption><b><span data-i18n="back">Оборот</span></b><span><span data-i18n="backHint">перевёрнут как страница, справа налево</span></span></figcaption>
-      <div class="sheet" id="back"></div>
-    </figure>
-  </section>
-
-  <div class="meta" id="meta"></div>
-
   <section class="steps-section" style="display:grid;gap:14px">
     <div class="steps-head">
       <h2><span data-i18n="solution">Решение</span></h2>
@@ -82,7 +125,6 @@
     <div id="solBox" class="hidden-sol"><span data-i18n="hiddenSolution">Решение скрыто, чтобы не подсматривать. На схемах видна верхняя сторона стопки; бледным показана часть, которую сгибаем.</span></div>
     <ol class="steps" id="steps" hidden></ol>
     <p class="toast" id="toast" role="status"></p>
-    <p class="note"><span data-i18n="foldNotes">Целый сгиб переворачивает всю стопку по одну сторону линии. Сгиб части слоёв поднимает только верхний (или нижний) клапан, который держится за остальное лишь по линии сгиба. При задвигании клапан не ложится сверху, а уходит в карман между слоями. Каждый шаг проверяется как настоящее плоское складывание: сгибы на одном ребре не пересекаются, и бумага нигде не проходит сквозь бумагу. Ложные клетки — это тёмные и светлые грани, которые в итоге оказываются спрятаны внутри квадрата.</span></p>
   </section>
 
   <section class="print-section" aria-labelledby="printTitle">
@@ -125,9 +167,9 @@
       <div class="spacer"></div>
       <button id="calib" data-duplex class="ghost" type="button"><span data-i18n="calibrationSheet">Лист калибровки</span></button>
       <button id="pdf" type="button"><span data-i18n="downloadPdf">Скачать PDF</span></button>
+      <p class="note" id="singlePrintHelp" hidden><span data-i18n="simplexHelp">Печатайте в масштабе 100 % на белой бумаге. Первая страница — задание, вторая — решение, если оно включено.</span></p>
     </div>
     <p class="toast" id="printMsg" role="status"></p>
-    <p id="singlePrintHelp" hidden><span data-i18n="simplexHelp">Печатайте в масштабе 100 % на белой бумаге. Первая страница — задание, вторая — решение, если оно включено.</span></p>
     <details class="howto" data-duplex>
       <summary><span data-i18n="duplexHelp">Как распечатать, чтобы стороны совпали</span></summary>
       <ol>
@@ -150,37 +192,6 @@
       </ol>
       <p><span data-i18n="calibrationTroubleshoot">Если прокол оказался далеко за сеткой, скорее всего, выбран не тот край переворота или масштаб не 100 %.</span></p>
     </details>
-  </section>
-
-  <section id="batchSection" class="print-section" aria-labelledby="batchTitle">
-    <h2 id="batchTitle"><span data-i18n="batch">Пакетная печать (односторонняя)</span></h2>
-    <div class="controls" role="group" aria-labelledby="batchTitle">
-      <div class="field">
-        <label for="batchCount"><span data-i18n="batchCount">Количество заданий</span></label>
-        <input id="batchCount" type="number" min="1" max="50" value="6">
-      </div>
-      <div class="field">
-        <label for="batchCell"><span data-i18n="batchCell">Размер клетки в пакете</span></label>
-        <select id="batchCell">
-          <option value="8" selected data-cell-label="batch">8 мм · квадрат 32 мм</option>
-          <option value="9" data-cell-label="batch">9 мм · квадрат 36 мм</option>
-          <option value="10" data-cell-label="batch">10 мм · квадрат 40 мм</option>
-        </select>
-      </div>
-      <div class="spacer"></div>
-      <button id="batchCancel" class="ghost" type="button" hidden><span data-i18n="cancel">Отменить</span></button>
-      <button id="batchPreviewButton" type="button"><span data-i18n="previewBatch">Предпросмотр пакета</span></button>
-    </div>
-    <p class="note"><span data-i18n="batchNote">Односторонние задания в два столбца, начиная с указанного номера. Если для номера не удалось подобрать сгибы, берётся следующий. Формат бумаги берётся из блока печати. Решения скачиваются отдельным PDF.</span></p>
-    <p class="toast" id="batchMsg" role="status" hidden></p>
-    <div class="batch-preview" id="batchPreview" hidden>
-      <div class="controls">
-        <button id="batchPdf" type="button"><span data-i18n="downloadBatch">Скачать пакет PDF</span></button>
-        <button id="batchAnswers" class="ghost" type="button"><span data-i18n="downloadAnswers">Скачать решения PDF</span></button>
-        <a id="batchOpen" target="_blank" rel="noopener"><span data-i18n="openPdf">Открыть PDF в новой вкладке</span></a>
-      </div>
-      <iframe id="batchFrame" data-i18n-title="previewTitle" title="Предпросмотр PDF с заданиями"></iframe>
-    </div>
   </section>
 
   <!-- FOLDOPIA_FEEDBACK_START -->
@@ -207,7 +218,6 @@
   <!-- FOLDOPIA_FEEDBACK_END -->
 
   <footer>
-    <p class="note"><span data-i18n="inspiration">Foldopia — независимый генератор уровней для бумажных головоломок. Проект вдохновлён игрой Manifold, изданной на русском под названием «Квадригами».</span></p>
     <span id="buildVersion"><span data-i18n="version">Версия</span> <!-- FOLDOPIA_VERSION --></span>
     <!--
 Required Notice: Copyright 2026 lekks

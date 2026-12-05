@@ -16,7 +16,7 @@ export const profiles = {
 
 export type Profile = keyof typeof profiles;
 export const profileIds = Object.keys(profiles) as Profile[];
-export const defaultProfile: Profile = 'D';
+export const defaultProfile: Profile = 'A';
 export const maxSeed = 999999;
 
 export interface PuzzleCode {

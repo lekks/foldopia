@@ -173,9 +173,19 @@ function initInk(): void {
 
 
 const defaultCode: PuzzleCode = { profile: defaultProfile, seed: 101, decoyPercent: 0 };
+// Older saved settings and #n links predate profile A as the default.
+const legacyDefaultProfile: Profile = 'D';
 
 function settings(): PuzzleCode {
   return parseCode(input('seed').value) ?? defaultCode;
+}
+
+function validatedCode(): PuzzleCode | null {
+  const field = input('seed');
+  const code = parseCode(field.value);
+  field.setCustomValidity(code ? '' : messages[language].invalidCode);
+  if (!code) field.reportValidity();
+  return code;
 }
 
 function updateLanguageLink(): void {
@@ -204,8 +214,8 @@ function saveLanguageTransition(event: MouseEvent): void {
     batchCell: select('batchCell').value,
   };
   try {
-    const batch = batchState.kind === 'empty' ? undefined
-      : storeBatch(batchState.snapshot, batchState.kind === 'generating' ? batchState.progress : undefined);
+    const batch = batchState.kind === 'generating' ? storeBatch(batchState.snapshot, batchState.progress)
+      : batchState.kind === 'ready' ? storeBatch(batchState.snapshot) : undefined;
     sessionStorage.setItem(LANGUAGE_TRANSITION_KEY, JSON.stringify({ ...transition, batch }));
   } catch {
     // The smaller preferences may still fit if the batch exceeds the storage quota.
@@ -272,6 +282,7 @@ function startWorker(): Worker {
 }
 
 function request(): void {
+  markBatchStale();
   const st = settings();
   const wasPending = gen.state.kind === 'pending';
   gen.id++;
@@ -288,7 +299,6 @@ function request(): void {
   $('solBox').hidden = false;
   $('backPreview').hidden = !st.doubleSided;
   $('singlePrintHelp').hidden = !!st.doubleSided;
-  $('batchSection').hidden = !!st.doubleSided;
   for (const el of document.querySelectorAll<HTMLElement>('[data-duplex]')) el.hidden = !st.doubleSided;
   renderGenerationStatus();
   try {
@@ -410,6 +420,39 @@ async function pdfBlob(doc: ReturnType<typeof puzzlePdf>): Promise<Blob> {
   return new Blob([await doc.bytes() as BlobPart], { type: 'application/pdf' });
 }
 
+async function openAnswersTab(name: string, locale: Language, makePdf: () => Promise<Blob>): Promise<void> {
+  // Open the tab during the click, before asynchronous PDF generation.
+  const tab = window.open('', '_blank');
+  if (!tab) throw () => messages[language].popupBlocked;
+  const text = messages[locale];
+  try {
+    tab.opener = null;
+    tab.document.title = name;
+    tab.document.documentElement.lang = locale;
+    tab.document.body.textContent = text.makingPdf;
+    const blob = await makePdf();
+    if (tab.closed) return;
+    const url = URL.createObjectURL(blob);
+    const cleanup = window.setInterval(() => {
+      if (!tab.closed) return;
+      window.clearInterval(cleanup);
+      URL.revokeObjectURL(url);
+    }, 1000);
+    if (navigator.pdfViewerEnabled === false) {
+      const link = tab.document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.textContent = text.downloadAnswers;
+      tab.document.body.replaceChildren(link);
+    } else {
+      tab.location.replace(url);
+    }
+  } catch (e) {
+    tab.close();
+    throw e;
+  }
+}
+
 async function savePdf(name: string, blob: Blob, statusId: string, singleSided: boolean): Promise<void> {
   await save(name, blob);
   setStatus(statusId, () => messages[language].pdfReady(name, singleSided));
@@ -489,13 +532,17 @@ async function generateBatch(
   }
 }
 
-interface BatchSnapshot {
-  puzzles: Puzzle[];
-  skipped: number;
+interface BatchOptions {
   paper: PaperSize;
   cell: typeof BATCH_CELLS[number];
   color: string | null;
   ink: Omit<Appearance, 'sheet'>;
+}
+
+interface BatchSnapshot extends BatchOptions {
+  puzzles: Puzzle[];
+  skipped: number;
+  inputKey?: string;
 }
 
 interface BatchProgress {
@@ -526,6 +573,7 @@ function restoreBatch(stored: StoredBatch): { snapshot: BatchSnapshot; progress?
       !Number.isInteger(progress.nextSeed) || progress.nextSeed < progress.code.seed)) return;
   const snapshot: BatchSnapshot = {
     ...settings,
+    inputKey: settings.inputKey ?? (progress && batchInputKey(progress.code, progress.count, settings)),
     puzzles: puzzles.map(({ folds, ...puzzle }) => {
       const moves = folds.map(move => move.kind === 'full' ? move : { ...move, flap: new Set(move.flap) });
       let state = initState();
@@ -541,7 +589,7 @@ function restoreBatch(stored: StoredBatch): { snapshot: BatchSnapshot; progress?
 }
 
 type BatchState =
-  | { kind: 'empty' }
+  | { kind: 'empty' | 'stale' }
   | { kind: 'generating'; controller: AbortController; snapshot: BatchSnapshot; progress: BatchProgress }
   | { kind: 'ready'; snapshot: BatchSnapshot; refresh: () => Promise<void> };
 let batchState: BatchState = { kind: 'empty' };
@@ -550,27 +598,57 @@ let batchUrl: string | null = null;
 function clearBatchPreview(): void {
   const frame = $<HTMLIFrameElement>('batchFrame');
   const open = $<HTMLAnchorElement>('batchOpen');
-  frame.hidden = open.hidden = true;
+  $('batchDetails').hidden = open.hidden = true;
+  $('batchPreview').hidden = true;
+  $('batchPreviewButton').hidden = false;
   frame.removeAttribute('src');
   open.removeAttribute('href');
   if (batchUrl) URL.revokeObjectURL(batchUrl);
   batchUrl = null;
 }
 
+function batchOptions(): BatchOptions {
+  const { paper } = printOptions();
+  const cell = BATCH_CELLS.find(size => size === Number(select('batchCell').value)) ?? BATCH_CELLS[0];
+  return { paper, cell, color: ui.color, ink: inkSettings() };
+}
+
+function batchInputKey(code: PuzzleCode, count: number, { paper, cell, color, ink }: BatchOptions): string {
+  return JSON.stringify([formatCode({ ...code, doubleSided: false }), count, paper, cell, color, ink.dark, ink.light, ink.texture]);
+}
+
+function batchMatchesSettings(snapshot: BatchSnapshot): boolean {
+  const code = parseCode(input('seed').value);
+  return !!code && snapshot.inputKey === batchInputKey(code, input('batchCount').valueAsNumber, batchOptions());
+}
+
+function setBatchStale(): void {
+  batchState = { kind: 'stale' };
+  $('batchAnswers').onclick = null;
+  $('batchPdf').onclick = null;
+  clearBatchPreview();
+  $('batchMsg').hidden = false;
+  setStatus('batchMsg', () => messages[language].batchStale);
+}
+
+function markBatchStale(): void {
+  if (batchState.kind === 'ready' && !batchMatchesSettings(batchState.snapshot)) setBatchStale();
+}
+
 function previewBatch(): void {
+  const selected = validatedCode();
+  if (!selected) return;
+  const code = { ...selected, doubleSided: false };
   const statusId = 'batchMsg';
   const count = input('batchCount').valueAsNumber;
-  const st = settings();
   $(statusId).hidden = false;
-  if (!Number.isInteger(count) || count < 1 || count > 50 || st.seed + count - 1 > maxSeed) {
+  if (!Number.isInteger(count) || count < 1 || count > 50 || code.seed + count - 1 > maxSeed) {
     setStatus(statusId, () => messages[language].batchLimits);
     return;
   }
-  const cell = BATCH_CELLS.find(size => size === Number(select('batchCell').value)) ?? BATCH_CELLS[0];
-  const { paper } = printOptions();
-  const color = ui.color;
-  const ink = inkSettings();
-  void runBatch({ puzzles: [], skipped: 0, paper, cell, color, ink }, { code: st, count, nextSeed: st.seed });
+  const options = batchOptions();
+  const snapshot = { ...options, puzzles: [], skipped: 0, inputKey: batchInputKey(code, count, options) };
+  void runBatch(snapshot, { code, count, nextSeed: code.seed });
 }
 
 async function runBatch(snapshot: BatchSnapshot, progress: BatchProgress): Promise<void> {
@@ -581,7 +659,6 @@ async function runBatch(snapshot: BatchSnapshot, progress: BatchProgress): Promi
   batchState = { kind: 'generating', controller, snapshot, progress };
   $(statusId).hidden = false;
   start.disabled = true;
-  $('batchPreview').hidden = true;
   $('batchAnswers').onclick = null;
   $('batchPdf').onclick = null;
   clearBatchPreview();
@@ -600,6 +677,10 @@ async function runBatch(snapshot: BatchSnapshot, progress: BatchProgress): Promi
 }
 
 async function showBatch(snapshot: BatchSnapshot): Promise<void> {
+  if (!batchMatchesSettings(snapshot)) {
+    setBatchStale();
+    return;
+  }
   const { puzzles, skipped, paper, cell, color, ink } = snapshot;
   const appearanceFor = (p: Puzzle) => ({ ...ink, sheet: sheetColor(p, color) });
   const range = `${puzzleCode(puzzles[0]!)}-${puzzleCode(puzzles[puzzles.length - 1]!)}`;
@@ -609,6 +690,7 @@ async function showBatch(snapshot: BatchSnapshot): Promise<void> {
   const frame = $<HTMLIFrameElement>('batchFrame');
   const open = $<HTMLAnchorElement>('batchOpen');
   const statusId = 'batchMsg';
+  const ready = () => messages[language].batchReady(puzzles.length, range, skipped);
   const batchBlobs = new Map<Language, Promise<Blob>>();
   const getBatchBlob = (locale: Language) => {
     const cached = batchBlobs.get(locale);
@@ -619,33 +701,41 @@ async function showBatch(snapshot: BatchSnapshot): Promise<void> {
     return blob;
   };
   let previewRevision = 0;
+  const isCurrentBatch = () => batchState.kind === 'ready' && batchState.refresh === updatePreview;
   const updatePreview = async () => {
     const locale = language;
     const revision = ++previewRevision;
-    const isCurrent = () => batchState.kind === 'ready' && batchState.refresh === updatePreview && revision === previewRevision;
+    const isCurrent = () => isCurrentBatch() && revision === previewRevision;
     setStatus(statusId, () => messages[language].makingPreview);
     clearBatchPreview();
     try {
       const blob = await getBatchBlob(locale);
       if (!isCurrent()) return;
       batchUrl = URL.createObjectURL(blob);
-      frame.hidden = navigator.pdfViewerEnabled === false;
-      if (!frame.hidden) frame.src = batchUrl;
+      const details = $('batchDetails');
+      details.hidden = navigator.pdfViewerEnabled === false;
+      if (!details.hidden) frame.src = batchUrl;
       open.href = batchUrl;
       open.hidden = false;
-      setStatus(statusId, () => messages[language].batchReady(puzzles.length, range, skipped));
+      const moveFocus = document.activeElement === start;
+      $('batchPreview').hidden = false;
+      start.hidden = true;
+      if (moveFocus) puzzlesPdf.focus({ preventScroll: true });
+      setStatus(statusId, ready);
     } catch (e) {
       batchBlobs.delete(locale);
       if (isCurrent()) setStatus(statusId, () => pdfError(e, messages[language].makePreview));
     }
   };
-  const saveBatch = async (name: string, getBlob: () => Blob | Promise<Blob>) => {
+  const handlePdf = async (action: 'savePdf' | 'openAnswers', run: () => Promise<void>) => {
+    markBatchStale();
+    if (!isCurrentBatch()) return;
     start.disabled = puzzlesPdf.disabled = answers.disabled = true;
     setStatus(statusId, () => messages[language].makingPdf);
     try {
-      await savePdf(name, await getBlob(), statusId, true);
+      await run();
     } catch (e) {
-      setStatus(statusId, () => pdfError(e, messages[language].savePdf));
+      if (isCurrentBatch()) setStatus(statusId, () => pdfError(e, messages[language][action]));
     } finally {
       start.disabled = puzzlesPdf.disabled = answers.disabled = false;
     }
@@ -653,11 +743,22 @@ async function showBatch(snapshot: BatchSnapshot): Promise<void> {
   batchState = { kind: 'ready', snapshot, refresh: updatePreview };
   start.disabled = true;
   $(statusId).hidden = false;
+  puzzlesPdf.onclick = () => handlePdf('savePdf', async () => {
+    const name = `foldopia-worksheet-${range}.pdf`;
+    const blob = await getBatchBlob(language);
+    if (!isCurrentBatch()) return;
+    await save(name, blob);
+    if (isCurrentBatch()) setStatus(statusId, () => messages[language].pdfReady(name, true));
+  });
+  answers.onclick = () => handlePdf('openAnswers', async () => {
+    const locale = language;
+    await openAnswersTab(`foldopia-solutions-${range}.pdf`, locale, async () => {
+      await document.fonts.ready;
+      return pdfBlob(batchAnswersPdf(puzzles, appearanceFor, paper, canvasLabeler, locale));
+    });
+    if (isCurrentBatch()) setStatus(statusId, ready);
+  });
   await updatePreview();
-  puzzlesPdf.onclick = () => saveBatch(`foldopia-pack-${range}.pdf`, () => getBatchBlob(language));
-  answers.onclick = () => saveBatch(`foldopia-solutions-${range}.pdf`,
-    () => pdfBlob(batchAnswersPdf(puzzles, appearanceFor, paper, canvasLabeler, language)));
-  $('batchPreview').hidden = false;
   start.disabled = false;
 }
 
@@ -691,27 +792,26 @@ function init(): void {
   for (const [, c] of COLORS) {
     const b = document.createElement('button');
     b.className = 'sw'; b.type = 'button'; b.dataset['c'] = c; b.style.background = c;
-    b.onclick = () => { ui.color = c; show(); };
+    b.onclick = () => { ui.color = c; markBatchStale(); show(); };
     $('swatches').appendChild(b);
   }
   for (const profile of profileIds) select('profile').add(new Option(profileLabel(profile, language), profile));
-  let initial = defaultCode;
+  let savedCode: PuzzleCode | null = null;
   try {
     const saved = JSON.parse(load(STORAGE_KEY) ?? 'null') as { code?: string; seed?: number; decoy?: string; color?: string } | null;
     if (saved) {
-      initial = parseCode(saved.code ?? '') ?? parseCode(`${defaultProfile}-${saved.seed}-${saved.decoy ?? 0}`) ?? initial;
+      savedCode = parseCode(saved.code ?? '') ?? parseCode(`${legacyDefaultProfile}-${saved.seed}-${saved.decoy ?? 0}`);
       ui.color = saved.color ?? null;
     }
   } catch { /* ignore a broken saved state */ }
   const restoredBatch = languageLink ? restoreLanguageTransition() : undefined;
   const hash = location.hash.slice(1).replace(/^%25/i, '%');
-  setCode(parseCode(hash) ?? parseCode(hash.replace(/^n/, `${initial.profile}-`)) ?? initial);
+  const linkedCode = parseCode(hash) ?? parseCode(hash.replace(/^n/, `${savedCode?.profile ?? legacyDefaultProfile}-`));
+  setCode(linkedCode ?? savedCode ?? defaultCode);
 
   const applyCode = () => {
-    const field = input('seed');
-    const code = parseCode(field.value);
-    field.setCustomValidity(code ? '' : messages[language].invalidCode);
-    if (!code) { field.reportValidity(); return; }
+    const code = validatedCode();
+    if (!code) return;
     setCode(code);
     request();
   };
@@ -766,9 +866,14 @@ function init(): void {
   languageLink?.addEventListener('click', saveLanguageTransition);
   initInk();
   initPrint();
+  for (const id of ['seed', 'batchCount', 'batchCell', 'paper', 'darkInk', 'lightInk', 'texture']) {
+    $(id).addEventListener('input', markBatchStale);
+    $(id).addEventListener('change', markBatchStale);
+  }
   request();
   if (restoredBatch?.progress) void runBatch(restoredBatch.snapshot, restoredBatch.progress);
   else if (restoredBatch) void showBatch(restoredBatch.snapshot);
+  else if (!linkedCode && !savedCode) previewBatch();
 }
 
 init();

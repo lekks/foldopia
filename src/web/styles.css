@@ -1,4 +1,3 @@
-/* Layout: control strip on top, the printed sheet (front + back) as the hero, fold diagrams below in reading order */
 :root {
   --bg: #eceef1;
   --surface: #ffffff;
@@ -27,15 +26,16 @@ body {
 }
 .wrap { max-width: 1080px; margin: 0 auto; display: grid; gap: 28px; }
 
-header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; }
 h1 { font-family: var(--display); font-weight: 700; font-size: clamp(26px, 5vw, 40px); line-height: 1; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
 h1 span { display: inline-block; padding: 0 .12em; background: var(--sheet); color: var(--paper-black); }
-.lede { margin: 8px 0 0; color: var(--muted); max-width: 60ch; }
+.lede { grid-column: 1 / -1; margin: 0; color: var(--muted); }
 a#language { color: var(--ink); }
 h2, .section-title { font-family: var(--display); font-weight: 500; font-size: 17px; margin: 0; }
 
 .controls { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; padding: 16px; background: var(--surface); border: 1px solid var(--line); }
-.field { display: grid; gap: 6px; }
+.field { display: grid; gap: 6px; min-width: 0; max-width: 100%; }
+.field select { max-width: 100%; }
 .field > label, .field > .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
 input[type=number], #seed, select {
   font: 500 15px var(--mono); color: var(--ink); background: var(--bg); border: 1px solid var(--line);
@@ -55,6 +55,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, .sw:focus-visib
 .sw[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--surface); }
 .spacer { flex: 1 1 0; }
 .val { font: 600 13px var(--mono); }
+.puzzle-help { display: grid; gap: 6px; flex: 0 0 100%; min-width: 0; font-size: 14px; }
+.puzzle-help summary { cursor: pointer; font-weight: 600; }
+.puzzle-help p { margin: 8px 0 0; color: var(--muted); }
 
 .board.busy { opacity: .45; transition: opacity .2s; }
 .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -88,9 +91,12 @@ figcaption b { color: var(--ink); font-weight: 600; }
 .final-pair div { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 .final-pair svg { width: 120px; }
 .print-section { display: grid; gap: 12px; }
-.batch-preview { display: grid; gap: 12px; }
-.batch-preview a { align-self: center; color: var(--ink); }
-.batch-preview iframe { display: block; width: 100%; height: 70vh; min-height: 360px; border: 1px solid var(--line); }
+.batch-downloads { display: contents; }
+.batch-preview a { display: inline-block; margin-top: 8px; color: var(--ink); }
+.batch-actions > :is(.note, .toast, .batch-preview) { flex: 0 0 100%; }
+.batch-preview { min-width: 0; }
+.batch-preview summary { cursor: pointer; font-weight: 600; }
+.batch-preview iframe { display: block; width: 100%; height: 70vh; min-height: 360px; margin-top: 12px; border: 1px solid var(--line); }
 .check { display: flex; gap: 8px; align-items: center; height: 38px; font-size: 14px; }
 .check input { width: 18px; height: 18px; accent-color: var(--ink); margin: 0; }
 .howto { background: var(--surface); border: 1px solid var(--line); padding: 12px 16px; font-size: 14px; }
@@ -117,6 +123,7 @@ figcaption b { color: var(--ink); font-weight: 600; }
 
 footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; display: grid; gap: 4px; }
 .note { font-size: 13px; color: var(--muted); max-width: 70ch; margin: 0; }
+#singlePrintHelp { flex: 0 0 100%; max-width: none; }
 .toast { font-size: 13px; color: var(--muted); min-height: 1.5em; }
 
 @media print {
@@ -125,3 +132,4 @@ footer { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line)
   .board { grid-template-columns: 1fr 1fr; }
 }
 #printMsg:empty { display: none; }
+#batchMsg { margin: 0; }
