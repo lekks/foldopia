@@ -129,22 +129,6 @@ export function shortestStraightSolution(faces: CellPaint[], limit: number, stat
   return search(surface(state, faces, box), box, limit);
 }
 
-export function hasShortSolution(faces: CellPaint[]): boolean {
-  return shortestStraightSolution(faces, 3) !== null;
-}
-
-// Grid-line folds keep every printed cell intact, including flap folds and tucks.
-// Each solid side would therefore need T*T whole cell faces of its colour.
-export function requiresDiagonal(faces: CellPaint[]): boolean {
-  let black = 0, white = 0;
-  for (const cell of faces) for (const { n, e, s, w } of cell) {
-    if (n !== e || n !== s || n !== w) continue;
-    if (n === 'B') black++;
-    if (n === 'W') white++;
-  }
-  return black < T * T || white < T * T;
-}
-
 // Check the flat sheet and each prefix ending in a special move. Straight
 // moves between those points are already covered by the preceding search.
 export function refineSolution(p: Puzzle): Puzzle | null {
@@ -152,7 +136,7 @@ export function refineSolution(p: Puzzle): Puzzle | null {
   let best = p;
   for (let i = 0; i + 1 < best.folds.length; i++) {
     const prev = p.folds[i - 1];
-    if (!prev && p.diag > 0) continue; // Both generators enforce requiresDiagonal.
+    if (!prev && p.diag > 0) continue; // WASM already ruled out an all-straight solution.
     if (prev?.kind === 'full' && !isDiagonal(prev.t)) continue;
     const tail = shortestStraightSolution(p.faces, best.folds.length - i - 1, p.states[i]!);
     if (!tail) continue;

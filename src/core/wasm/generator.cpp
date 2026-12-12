@@ -155,11 +155,16 @@ struct State {
     }
 };
 
+Point centroid(int f) {
+    constexpr int xOffset[] = {6, 10, 6, 2}, yOffset[] = {2, 6, 10, 6};
+    return {(f / 4 % N) * S + xOffset[f % 4], (f / 4 / N) * S + yOffset[f % 4]};
+}
+
 void init(State &m) {
-    const int xOffset[] = {6, 10, 6, 2}, yOffset[] = {2, 6, 10, 6};
     m.reset();
     for (int f = 0; f < Facets; ++f) {
-        int i = m.ensure((f / 4 % N) * S + xOffset[f % 4], (f / 4 / N) * S + yOffset[f % 4]);
+        Point p = centroid(f);
+        int i = m.ensure(p.x, p.y);
         m.positions[i].stack = {uint16_t(f), 1};
         m.facets[f] = f;
         m.up[f] = 0;
@@ -219,7 +224,7 @@ void apply(const State &m, const Move &move, State &out) {
     }
 }
 
-struct Neighbor { int facet, x, y; };
+struct Neighbor { int facet, x, y, ex, ey; };
 Neighbor neighbors[Facets][3];
 
 int components(const State &m, Crease line, Mask *out, Mask &whole) {
@@ -272,14 +277,24 @@ bool is_segment(const State &m, const Mask &flap, bool over) {
 
 bool valid(const State &m) {
     uint16_t where[Facets], height[Facets];
+    Mask seen;
+    int total = 0;
     for (int i = 0; i < m.size; ++i) {
         Span stack = m.positions[i].stack;
+        if (!stack.size || stack.first + stack.size > Facets) return false;
         for (int h = 0; h < stack.size; ++h) {
             int f = m.facet(stack, h);
+            if (f >= Facets || seen.has(f)) return false;
+            seen.add(f);
+            ++total;
+            Point flat = centroid(f);
+            Point p = m.transform[f].apply(flat.x, flat.y);
+            if (p.x != m.positions[i].x || p.y != m.positions[i].y) return false;
             where[f] = i;
             height[f] = h;
         }
     }
+    if (total != Facets) return false;
     struct Edge { int x, y, head; };
     struct Crossing { uint16_t a, ha, b, hb, next; };
     Edge edges[EdgeSlots]{};
@@ -293,6 +308,11 @@ bool valid(const State &m) {
                 int g = nb.facet;
                 if (g < f) continue;
                 Point p = m.transform[f].apply(nb.x, nb.y);
+                Point q = m.transform[g].apply(nb.x, nb.y);
+                if (p.x != q.x || p.y != q.y) return false;
+                Point aEnd = m.transform[f].apply(nb.ex, nb.ey);
+                Point bEnd = m.transform[g].apply(nb.ex, nb.ey);
+                if (aEnd.x != bEnd.x || aEnd.y != bEnd.y) return false;
                 unsigned at = hash_coordinate(p.x, p.y) & (EdgeSlots - 1);
                 while (edges[at].head && (edges[at].x != p.x || edges[at].y != p.y)) {
                     at = (at + 1) & (EdgeSlots - 1);
@@ -438,7 +458,8 @@ struct Search {
         const State *m = &flat;
         int diagonals = 0, steps = 0;
         bool tucked = false, flapped = false;
-        while (steps < hi) {
+        // A rejected flap leaves steps unchanged. Bound proposals separately.
+        for (int proposals = 0; steps < hi && proposals < 3 * hi; ++proposals) {
             State &next = scratch[steps % 2];
             int left = diag - diagonals;
             bool wantDiag = left > 0 && (left >= hi - steps || rng.next() < 0.45);
@@ -573,7 +594,9 @@ bool serialize(Search &search, Rng &rng, double decoy, int diag, bool single) {
 
 extern "C" {
 void set_neighbor(int facet, int edge, int neighbor, int x, int y) {
-    neighbors[facet][edge] = {neighbor, x, y};
+    // Grid edges meet at a cell corner, diagonal edges at its centre.
+    const int offset = x % S && y % S ? S / 2 : 0;
+    neighbors[facet][edge] = {neighbor, x, y, x / S * S + offset, y / S * S + offset};
 }
 
 const int32_t *generate_puzzle(int seed, int lo, int hi, double decoy, int diag, int tech, int single) {

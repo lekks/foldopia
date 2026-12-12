@@ -1,6 +1,5 @@
-import { groupFacets } from './connectivity.ts';
-import { IDENTITY, LINE, N, NB, QI, QOFF, QS, S, T } from './geometry.ts';
-import type { Box, LineType, Position, State } from './types.ts';
+import { IDENTITY, LINE, N, QI, QOFF, QS, S, T } from './geometry.ts';
+import type { Box, LineType, State } from './types.ts';
 
 /** The flat sheet, front face up. */
 export function initState(): State {
@@ -40,33 +39,4 @@ export function candidates(m: State, t: LineType): number[] {
   const cs: number[] = [];
   for (let c = Math.ceil(lo / S); c * S < hi; c++) if (c * S > lo) cs.push(c);
   return cs;
-}
-
-/** Pieces of paper among the positions matching pred that stay connected without leaving them. */
-export function components(m: State, pred: (p: Position) => boolean): Set<number>[] {
-  const order = new Uint16Array(NB.length);
-  let count = 0;
-  for (const p of m.values()) if (pred(p)) for (const e of p.stack) order[count++] = e.f;
-  const grouped = groupFacets(order, count);
-  const comps: Set<number>[] = [];
-  for (let i = 0; i < count; i++) {
-    const facet = grouped[i]!;
-    if (facet < 0) comps.push(new Set([~facet]));
-    else comps[comps.length - 1]!.add(facet);
-  }
-  return comps;
-}
-
-/** A set of layers can be lifted off (or pulled from below) if nothing outside it lies above (below) it anywhere. */
-export function isSegment(m: State, set: Set<number>, fromTop: boolean): boolean {
-  for (const p of m.values()) {
-    let inside = false;
-    const { stack } = p;
-    for (let i = 0; i < stack.length; i++) {
-      const layer = stack[fromTop ? i : stack.length - 1 - i]!;
-      if (set.has(layer.f)) inside = true;
-      else if (inside) return false;
-    }
-  }
-  return true;
 }

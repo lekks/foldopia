@@ -1,5 +1,5 @@
-import { ap, N, NB } from './geometry.ts';
-import type { State } from './types.ts';
+import { ap, N, NB, QOFF, QS, S } from './geometry.ts';
+import type { Affine, State } from './types.ts';
 
 interface EdgeData {
   /** Creases per position index: [lower height, upper height]. */
@@ -15,12 +15,26 @@ interface EdgeData {
  */
 export function isValid(m: State): boolean {
   const where = new Int32Array(N * N * 4 * 2);
+  const transforms: Affine[] = [];
+  let count = 0;
   let ki = 0;
   for (const p of m.values()) {
-    p.stack.forEach((e, h) => { where[e.f * 2] = ki; where[e.f * 2 + 1] = h; });
+    if (!p.stack.length) return false;
+    for (const [h, e] of p.stack.entries()) {
+      if (!Number.isInteger(e.f) || e.f < 0 || e.f >= NB.length || transforms[e.f]) return false;
+      if (e.id !== Math.floor(e.f / 4) || e.q !== QS[e.f % 4]) return false;
+      const [dx, dy] = QOFF[e.q];
+      const [x, y] = ap(e.t, e.id % N * S + dx, Math.floor(e.id / N) * S + dy);
+      if (x !== p.X || y !== p.Y) return false;
+      transforms[e.f] = e.t;
+      where[e.f * 2] = ki;
+      where[e.f * 2 + 1] = h;
+      count++;
+    }
     ki++;
   }
-  const edges = new Map<number, EdgeData>();
+  if (count !== NB.length) return false;
+  const edges = new Map<string, EdgeData>();
   ki = 0;
   for (const p of m.values()) {
     for (let h = 0; h < p.stack.length; h++) {
@@ -29,7 +43,15 @@ export function isValid(m: State): boolean {
         if (g < e.f) continue;
         const gk = where[g * 2]!, gh = where[g * 2 + 1]!;
         const [X, Y] = ap(e.t, mx, my);
-        const mk = X * 100003 + Y;
+        const neighbor = transforms[g]!;
+        const [gx, gy] = ap(neighbor, mx, my);
+        if (gx !== X || gy !== Y) return false;
+        // A shared midpoint and one endpoint determine the whole edge.
+        const offset = mx % S && my % S ? S / 2 : 0;
+        const ex = Math.floor(mx / S) * S + offset, ey = Math.floor(my / S) * S + offset;
+        const [ax, ay] = ap(e.t, ex, ey), [bx, by] = ap(neighbor, ex, ey);
+        if (ax !== bx || ay !== by) return false;
+        const mk = X + ',' + Y;
         let E = edges.get(mk);
         if (!E) { E = { cre: new Map(), thr: [] }; edges.set(mk, E); }
         if (gk === ki) {

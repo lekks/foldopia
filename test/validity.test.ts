@@ -46,3 +46,24 @@ test('a flap wider than its pocket cannot be tucked in', () => {
   const tuck: TuckMove = { kind: 'tuck', t: 'v', c: 8, side: 1, dir: 'over', box: bbox(m), flap: overhang, partial: false, depth: 1 };
   assert.equal(isValid(applyFold(m, tuck)), false);
 });
+
+test('every facet must occur once at its transformed position', () => {
+  assert.equal(isValid(new Map()), false);
+  const m = initState();
+  const first = m.values().next().value!;
+  first.X++;
+  assert.equal(isValid(m), false);
+  first.X--;
+  first.stack.push(first.stack[0]!);
+  assert.equal(isValid(m), false);
+  first.stack.pop();
+  m.delete(m.keys().next().value!);
+  assert.equal(isValid(m), false);
+});
+
+test('folding a single triangle away from its neighbours tears the sheet', () => {
+  const m = initState();
+  const torn = applyFold(m, { kind: 'flap', t: 'v', c: 0, side: 1, dir: 'over',
+    box: bbox(m), flap: new Set([0]), partial: true });
+  assert.equal(isValid(torn), false);
+});

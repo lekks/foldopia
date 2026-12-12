@@ -1,9 +1,10 @@
 import { refineSolution } from './short-solution.ts';
-// WASM generates a candidate. The same shortcut check applies to both generators.
+// WASM generates a candidate. Search for shortcuts on the finished print.
 import { NB, QS } from './geometry.ts';
 import type { Affine, CellPaint, Level, Move, Paint, Puzzle, Side, Solid, State, Tech } from './types.ts';
 
 import { foldRange } from './difficulty.ts';
+export const maxSeed = 999999;
 const LINES = ['v', 'h', 'd', 'a'] as const;
 const PAINT = ['N', 'B', 'W'] as const satisfies readonly Paint[];
 
@@ -23,9 +24,14 @@ export function createGenerator(module: WebAssembly.Module) {
     }
   });
   return (seed: number, level: Level = 'mid', decoy = 0, diag = 0, tech: Tech = 0, singleSided = false): Puzzle | null => {
+    if (!Number.isInteger(seed) || seed < 1 || seed > maxSeed ||
+        !Number.isInteger(diag) || diag < 0 || diag > 3 ||
+        !Number.isInteger(tech) || tech < 0 || tech > 2 ||
+        !Number.isFinite(decoy) || decoy < 0 || decoy > 0.5) return null;
     const [lo, hi] = foldRange(level, diag, tech, singleSided);
     for (let retry = 0; retry < 32; retry++) {
-      const ptr = kernel.generate_puzzle(seed + retry * 104729, lo, hi, decoy, diag, tech, +singleSided);
+      // Each retry gets a disjoint range, outside the public puzzle numbers.
+      const ptr = kernel.generate_puzzle(seed + retry * (maxSeed + 1), lo, hi, decoy, diag, tech, +singleSided);
       if (!ptr) {
         if (level === 'hard' || diag > 0) continue;
         return null;

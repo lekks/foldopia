@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { solutionStars } from '../src/core/difficulty.ts';
-import { generate as reference, verify } from '../src/core/generate.ts';
+import { verify } from '../src/core/verify.ts';
 import { applyFold, bbox, initState } from '../src/core/index.ts';
-import { hasShortSolution, shortestStraightSolution } from '../src/core/short-solution.ts';
-import { canonical } from './helpers.ts';
+import { shortestStraightSolution } from '../src/core/short-solution.ts';
 import { generate } from './wasm-generator.ts';
 
 test('A-31 retains the original print and folds in half twice', () => {
@@ -21,7 +20,7 @@ test('A-31 retains the original print and folds in half twice', () => {
 test('A keeps genuine three-fold puzzles and B rejects two- and three-fold layouts', () => {
   const easy = generate(7, 'easy');
   assert.ok(easy && easy.folds.length === 3 && verify(easy));
-  assert.ok(hasShortSolution(easy.faces));
+  assert.ok(shortestStraightSolution(easy.faces, 3));
   assert.equal(shortestStraightSolution(easy.faces, 2), null);
   for (const seed of [7, 19, 45, 99]) {
     const p = generate(seed, 'mid', 0, 0, 0, true);
@@ -32,13 +31,11 @@ test('A keeps genuine three-fold puzzles and B rejects two- and three-fold layou
   }
 });
 
-test('both generators replay shortened answers and update their ratings', () => {
+test('shortened answers replay correctly and have updated ratings', () => {
   for (const [seed, level, single] of [[31, 'easy', true], [3, 'easy', false],
     [45, 'mid', true], [46, 'mid', false], [7, 'mid', true]] as const) {
     const p = generate(seed, level, 0, 0, 0, single);
-    const q = reference(seed, level, 0, 0, 0, single);
-    assert.ok(p && q && verify(p) && verify(q));
-    assert.equal(canonical(p), canonical(q));
+    assert.ok(p && verify(p));
     assert.equal(p.stars, solutionStars(p.folds, p.decoy));
     assert.equal(p.states.length, p.folds.length + 1);
     let state = initState();

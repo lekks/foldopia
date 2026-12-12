@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyFold, initState } from '../src/core/index.ts';
-import { verify } from '../src/core/generate.ts';
+import { verify } from '../src/core/verify.ts';
 import { canonical, caseName, sampleCases } from './helpers.ts';
 import { generate } from './wasm-generator.ts';
 
@@ -70,4 +70,27 @@ test('easy and medium produce distinct sheets for the single-sided diagonal puzz
     assert.ok(easy.folds.length < mid.folds.length);
     assert.notDeepEqual(easy.faces, mid.faces);
   }
+});
+
+test('retry seeds do not reuse other public puzzle codes', () => {
+  for (const seed of [7, 19]) {
+    const a = generate(seed, 'mid', 0, 0, 0, true);
+    const b = generate(seed + 104729, 'mid', 0, 0, 0, true);
+    assert.ok(a && b && verify(a) && verify(b));
+    assert.notDeepEqual(a.faces, b.faces);
+  }
+});
+
+test('reject invalid inputs before WASM can coerce them', () => {
+  for (const seed of [0, 1.25, 1000000, NaN]) assert.equal(generate(seed), null);
+  for (const decoy of [NaN, -0.1, 0.51]) assert.equal(generate(1, 'easy', decoy), null);
+  assert.equal(generate(1, 'easy', 0, 0.1), null);
+  assert.equal(generate(1, 'easy', 0, 0, 1.3 as 1), null);
+});
+
+test('verification rejects an extra fold outside the sheet', () => {
+  const p = generate(31, 'easy', 0, 0, 0, true);
+  assert.ok(p && verify(p));
+  const noop = { ...p.folds[0]!, c: 99, side: 1 as const };
+  assert.equal(verify({ ...p, folds: [noop, ...p.folds] }), false);
 });
