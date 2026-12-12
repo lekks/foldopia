@@ -1,6 +1,5 @@
-// Golden snapshots: a fixed set of inputs must keep producing exactly the same puzzles.
-// A failure means the generator's output changed. If that was intended, bump the generator's major
-// version (docs/roadmap.md §1.4) and refresh with `npm run test:update-golden`.
+// A snapshot mismatch flags changed output for review. Compare puzzle quality
+// before refreshing the baseline. See docs/algorithm.md §11.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';

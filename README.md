@@ -8,6 +8,23 @@ Download puzzles and solutions as printable PDFs.
 
 [Open Foldopia](https://foldopia.projlet.com/)
 
+## What makes a good puzzle
+
+A player should be able to follow the diagrams on paper, reach two solid faces
+and get the challenge they selected. We prefer a verified improvement even when
+the same puzzle code produces a different sheet in a later release.
+
+- **A and B** use full folds along grid lines. The generator finds the shortest
+  solution within that move set. A takes 2–3 folds and B takes 4–5.
+- **C through H** include diagonals and may require flaps or tucks. The generator
+  checks for simpler endings. A shorter solution using different special moves
+  may still exist. The star rating is an estimate.
+- **Saving a puzzle.** A code reproduces a puzzle within the same generator
+  version and settings. For a permanent copy, save the PDF with its solution.
+  For worksheets, save the separate answers PDF too.
+
+See the [quality goals](docs/roadmap.md) and [comparison procedure](docs/algorithm.md#11-evaluating-generator-changes).
+
 ## Getting started
 
 Building and testing require Node.js 22.18 or newer, Clang++ and the LLVM
@@ -16,11 +33,11 @@ Set `CLANGXX` or `WASM_LD` to use a compiler or linker outside your PATH.
 
 ```sh
 npm install
-npm run build        # → dist/index.html, one self-contained page
+make build           # → dist/index.html, one self-contained page
 ```
 
-Open `dist/index.html` in a browser to generate sheets. Choose «Односторонняя» under
-«Печать задания» to print on one side of white paper. The folded square still has a
+Open `dist/index.html` in a browser to generate sheets. Leave «Двустороннее задание»
+unchecked to print on one side of white paper. The folded square still has a
 solid dark side and a solid light side. The shades and neutral-cell pattern can be
 adjusted before printing. The «Печать» block downloads a PDF (cell
 size 12–22 mm) with an optional answer page. In duplex mode it also offers a
@@ -33,8 +50,8 @@ for local development. The server rebuilds the page as sources change. Refresh
 the browser to see the updated page. To use another port, run `make dev PORT=8081`.
 
 The footer shows the version from `package.json` and the short commit hash on
-GitHub Pages builds. Update the release version with
-`npm version <patch|minor|major> --no-git-tag-version` before publishing.
+GitHub Pages builds. Version changes, commits and pushes require review,
+manual testing and explicit approval.
 
 To include an analytics snippet in the hosted page, set the optional `ANALYTICS_HTML`
 environment variable at build time. GitHub Pages builds read it from the repository
@@ -58,22 +75,19 @@ To preview that build, run
 
 | command | what it does |
 |---------|--------------|
-| `npm run dev` | rebuild `dist/` on every change in `src/` |
-| `npm test` | run the tests (Node runs the TypeScript directly) |
+| `make dev` | rebuild `dist/` on every change in `src/` |
+| `make test` | run the tests (Node runs the TypeScript directly) |
 | `npm run typecheck` | type-check everything with `tsc` |
-| `npm run check` | typecheck + test + build |
-| `npm run test:update-golden` | accept intended changes to generator output |
+| `make check` | typecheck + test + build |
+| `npm run test:update-golden` | refresh snapshots after reviewing output changes (§11 of the algorithm guide) |
 
-`node scripts/bench-generation.mjs` compares the published generator, the optimized
-TypeScript core, the WebAssembly connectivity kernel, and the full C++ search
-compiled to WebAssembly. It requires Clang, Clang++ and the LLVM WebAssembly linker
-(`WASM_LD` can point to its executable).
-Pass a baseline Git revision and round count to override `8605d7e` and three rounds.
-The benchmark checks the paint, moves, and intermediate states against the baseline.
-Set `FOLDOPIA_BENCH_HTML=/tmp/foldopia-bench.html` to generate a standalone browser
-benchmark comparing the optimized TypeScript and full C++/WebAssembly variants.
-The TypeScript generator is a reference for the benchmark. The app and golden
-tests use the C++ generator.
+The app, tests and benchmark use one C++ generator compiled to WebAssembly.
+TypeScript checks for shortcuts and independently replays solutions in tests.
+Run `node scripts/bench-generation.mjs [rounds]` to measure median generation
+times in Node (three rounds by default). Each puzzle is verified and subsequent
+rounds must reproduce the same output. Set
+`FOLDOPIA_BENCH_HTML=/tmp/foldopia-bench.html` to build a standalone browser
+benchmark instead.
 
 ## Adding a language
 
@@ -89,7 +103,7 @@ and remembers the choice locally. English is the standalone fallback.
    in `pageTranslations` in `src/web/i18n.ts` and add the language to
    `messages` there for dynamic text and PDF labels.
 3. Translate the fold instructions in `src/core/describe.ts`.
-4. Run `npm run check` and check the interface and PDF layouts in both the new
+4. Run `make check` and check the interface and PDF layouts in both the new
    language and Russian.
 
 ## Layout
@@ -105,10 +119,6 @@ docs/       algorithm description, printing, roadmap
 - [How the generator works](docs/algorithm.md)
 - [Printing: duplex registration and calibration](docs/printing.md)
 - [Roadmap](docs/roadmap.md)
-
-## Status
-
-Prototype. See the roadmap for the path to a production version.
 
 ## License
 

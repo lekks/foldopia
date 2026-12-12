@@ -7,4 +7,6 @@
 - Report what you verified and what you could not verify.
 - Use the Makefile targets for routine builds, tests, and local development. Run `make check` for full verification. Use underlying commands or targeted tests when diagnosing issues.
 - Identify implicit state machines and propose a design that represents their states and transitions explicitly.
+- Prioritize verified puzzle quality over preserving previous outputs for the same codes. Keep generation deterministic within a build.
+- Investigate changed golden snapshots using `docs/algorithm.md` §11. Document the benefit and any trade-offs before refreshing the baseline.
 - Update the version, commit, and push only after review, manual testing, and explicit approval.

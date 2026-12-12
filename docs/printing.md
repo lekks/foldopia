@@ -6,6 +6,13 @@ the page itself, under «Как распечатать, чтобы сторон�
 
 ## 1. What the PDF contains
 
+Save each print together with its answer key. A future generator may produce
+a different puzzle for the same code. For a single-sided puzzle the optional
+solution follows the front page directly. A worksheet contains up to 50
+single-sided puzzles and has a separate answers PDF.
+
+For a double-sided puzzle the pages are arranged as follows.
+
 | page | content |
 |------|---------|
 | 1 | front of the sheet: 8×8 cells of 12–22 mm (16 mm by default: a 128 mm sheet), bleed, crop marks, title, a one-line rule |
@@ -101,8 +108,8 @@ that respect it (Acrobat, some others) preselect 100 % and the right duplex mode
 1. **Text is raster.** Labels and instructions are images: crisp in print, but not
    searchable or selectable. Embedding a subset of an open font (for example Golos Text
    under OFL) would fix this at the cost of a font subsetter.
-2. **One puzzle per file.** Booklets and level packs (roadmap 3.3–3.4) need several
-   puzzles, a cover and a combined answer key.
+2. **Curated sets.** Worksheets already support multiple puzzles. Booklets
+   still need a cover, a fixed selection of sheets and matching answers.
 3. **No physical proof yet.** Registration is verified in code and in rendered PDFs, not
    on paper (roadmap 3.5). The calibration procedure has not been tried by players.
 4. **No crease guides on the diagonals.** Only the grid is printed. Faint diagonal ticks

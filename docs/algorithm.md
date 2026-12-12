@@ -1,26 +1,26 @@
 # Foldopia: generator algorithm
 
-This document describes how the Foldopia generator in `src/core/` generates puzzle
-sheets in the style of *Manifold* by Jérôme Morin-Drouin (Russian edition: «Квадригами»).
-Foldopia is an independent project, not affiliated with that puzzle's publishers. It is written for
-two kinds of readers: a developer who will rewrite this as production code, and an AI
-agent that has to reason about or extend the generator. Identifiers in `code` are the
-names used in the source; the code map below says where each one lives.
+Foldopia constructs an 8×8 paper puzzle by folding a blank sheet, colouring
+the exposed faces and mapping the colours back onto the flat sheet. It then
+looks for shortcuts on the actual print. The goal is a solvable puzzle with
+a clear answer and a difficulty that matches the selected profile.
 
-Russian UI terms appear in parentheses so the document can be mapped onto the page.
+See [candidate search](#6-candidate-search), [shortcut detection](#71-checking-the-printed-puzzle-for-shortcuts),
+[scoring](#8-difficulty-score) and [how to compare versions](#11-evaluating-generator-changes).
 
 ### Code map
 
 | file | contents | sections |
 |------|----------|----------|
 | `src/core/types.ts` | `Layer`, `Position`, `State`, `Move` (`FullMove` / `FlapMove` / `TuckMove`), `Puzzle` | §3.5, §4 |
-| `src/core/rng.ts` | `rng` (mulberry32), `shuffle`, `pick` | §6.4 |
 | `src/core/geometry.ts` | `N`, `T`, `S`, quarters, `decode`, `NB`, `LINE`, `mirror`, `ap`, `compose` | §3 |
-| `src/core/state.ts` | `initState`, `bbox`, `isSquare`, `candidates`, `components`, `isSegment` | §3.5, §4.2 |
+| `src/core/state.ts` | `initState`, `bbox`, `isSquare`, `candidates` | §3.5, §4.2 |
 | `src/core/fold.ts` | `applyFold`, `onSide`, `movesAt` | §4 |
 | `src/core/validity.ts` | `isValid` | §5 |
-| `src/core/wasm/generator.cpp` | Browser generator: folds, validity, search, painting | §4–8 |
-| `src/core/generate.ts` | TypeScript benchmark reference and independent test verifier | §4.3, §6–8 |
+| `src/core/wasm/generator.cpp` | C++ generator, random number generator, validity, search and painting | §4–8 |
+| `src/core/wasm.ts` | WASM adapter, parameter checks and retries | §6 |
+| `src/core/short-solution.ts` | Shortcut search | §7.1 |
+| `src/core/verify.ts` | Independent solution replay | §5, §9 |
 | `src/core/describe.ts` | Russian move instructions | §9 |
 | `src/web/render.ts` | `sheetScene`, `stepScene` → `toSvg` | §9 |
 | `src/web/print.ts`, `pdf.ts`, `labels.ts` | two-sided PDF and calibration sheet | [printing.md](printing.md) |
@@ -31,7 +31,7 @@ Russian UI terms appear in parentheses so the document can be mapped onto the pa
 
 ## 1. The puzzle
 
-- A sheet is a square grid of **8×8 cells**. Both sides are printed.
+- A sheet is a square grid of **8×8 cells**. Printing can be single-sided or double-sided.
 - Each printed cell (or a triangular part of it) is **black**, **white**, or **neutral**
   (the sheet colour and optional pattern). Black and white are logical paint values
   rendered using the selected dark and light shades.
@@ -39,31 +39,25 @@ Russian UI terms appear in parentheses so the document can be mapped onto the pa
 - Goal: fold the sheet into a **4×4 square** whose top face is entirely one colour and
   whose bottom face is entirely the other (black on one side, white on the other).
 
-The generator must output a sheet (front + back print) that is **guaranteed solvable**,
-plus one solution as a list of moves.
+The model requires two solid outer faces. Single-sided puzzles must expose
+only the printed front on both sides of the folded square. The unprinted back
+counts as neutral even on white paper.
 
 ## 2. Core idea: generate forward, paint afterwards
 
-The generator never designs a picture and then searches for a solution. It does the
-opposite:
-
-1. Start from a blank, flat sheet.
-2. Apply random but physically valid folding moves until the paper forms exactly a
-   4×4 square.
-3. Look at the finished square. Every piece of paper visible from above gets colour
-   `topColor`; every piece visible from below gets the other colour.
-4. Unfold mentally (we already know where every piece came from) and print those
-   colours onto the corresponding faces of the flat sheet. Everything else is neutral,
-   apart from optional decoys.
-
-Solvability holds by construction: the recorded moves are a solution. `verify()` replays
-them as an independent check.
-
-```
-blank sheet ──random valid moves──▶ 4×4 stack ──paint outer faces──▶ printed sheet
-     ▲                                                                   │
-     └──────────────────── the same moves solve it ◀────────────────────┘
-```
+1. **Construct.** The C++ generator tries folds on a blank sheet until it
+   reaches 4×4 with the required techniques. It replays the candidate to
+   check each folded state before returning it to the WASM adapter.
+2. **Paint.** Assign opposite colours to the outer faces. Each visible
+   triangle retains its original cell, quarter and paper side. Write the colour
+   there on the flat sheet and add optional decoys to hidden faces.
+3. **Check for shortcuts.** The recorded path already solves the sheet in
+   the model. The adapter searches for a shorter answer on the finished print,
+   including any decoys. See §7.1 for the search limits.
+4. **Return a result.** Accept the original answer, replace it with a shorter
+   one that fits the profile, or retry. If the search budget runs out, return
+   `null`. Tests and benchmarks independently replay the returned moves with
+   `verify()`. Physical folding still needs paper trials.
 
 ## 3. Geometry model
 
@@ -192,7 +186,7 @@ Only one **flap** moves:
    pieces. Connectivity uses `NB` restricted to the moving side, so paper connected
    only through the stationary side forms separate pieces.
 2. A piece qualifies if it is a **top segment** for `over` (or a bottom segment for
-   `under`) at every position: no other layer lies above it (`isSegment`). This makes
+   `under`) at every position: no other layer lies above it (`is_segment`). This makes
    it possible to lift it off.
 3. A move counts as a flap only if there were at least two pieces. Otherwise it is
    just a full fold.
@@ -213,7 +207,7 @@ Instead of landing on top or underneath, the moving part is inserted **between**
 The moving part is either a qualifying flap (as in §4.2) or everything on the moving
 side.
 
-`findTuck(R, m, types)` searches **lazily**:
+`find_tuck(R, m, types)` searches **lazily**:
 
 ```
 for (t, c, side, dir) in shuffle(all lines of the allowed types × sides × dirs):
@@ -228,7 +222,11 @@ Physical model of a tuck: the final state must be a valid flat fold (§5). The m
 itself is assumed possible because paper flexes enough to slide the flap into the
 pocket from the hinge side. The motion is **not** simulated (see §10).
 
-## 5. Flat-fold validity check: `isValid(m)`
+## 5. Flat-fold validity check
+
+Both `valid` in C++ and `isValid` in TypeScript require every facet exactly
+once at its transformed centroid. Neighbouring facets must agree on the
+midpoint and one endpoint of the shared edge, so the entire edge coincides.
 
 This check is what makes flaps and tucks safe. It decides whether a given layer order
 can exist without paper passing through paper. It uses the classical local conditions
@@ -268,7 +266,7 @@ Tests used during development, which are not yet in the repo:
   most likely the identity shuffle).
 - An impossible tuck is rejected: tucking a folded half between its own two layers.
 
-## 6. Search: `generate` → `tryFolds`
+## 6. Candidate search
 
 ### 6.1 Parameters
 
@@ -280,28 +278,33 @@ Tests used during development, which are not yet in the repo:
 | Приёмы                     | `tech`    | 0 full only; 1 + flaps (≥1 required); 2 + tucks (≥1 tuck required) |
 | Ложные клетки              | `decoy`   | probability 0–0.5                                    |
 
-The fold range `[lo, hi]` is adjusted before searching:
+The interface maps A–H to parameters in `src/web/profiles.ts`.
+`foldRange` in `src/core/difficulty.ts` sets the allowed length of the
+displayed solution. Each diagonal counts as one fold.
 
-```
-lo = max(levelLo, diag + 2, tech ≥ 2 ? 4 : 0)
-hi = max(levelHi, lo + 1)
-```
+| Profile | Single-sided folds | Double-sided folds | Diagonals | Required technique |
+|---|---:|---:|---:|---|
+| A | 2–3 | 2–3 | 0 | Full folds only |
+| B | 4–5 | 4–5 | 0 | Full folds only |
+| C | 5 | 4–5 | 1 | Full folds only |
+| D | 5 | 4–5 | 1 | Flap |
+| E | 6–8 | 6–8 | 2 | Flap |
+| F | 6–8 | 6–8 | 2 | Tuck |
+| G | 7–8 | 7–8 | 3 | Flap |
+| H | 7–8 | 7–8 | 3 | Tuck |
 
-A diagonal needs grid folds around it to end as a square, and a tuck barely shrinks
-the sheet. Shorter ranges were measured to be very slow or empty.
-
-### 6.2 One attempt: `tryFolds(R, lo, hi, diag, tech)`
+### 6.2 One attempt: `Search::attempt(R, lo, hi, diag, tech)`
 
 ```
 m = initState()
-repeat up to hi steps:
+repeat until hi steps accepted or 3 × hi moves proposed:
     wantDiag = diagonals still owed AND (no room left for them OR R() < 0.45)
     t = random of (wantDiag ? {d, a} : {v, h})
     roll = R()
     kind = tuck if tech ≥ 2 and no tuck yet and step > 0 and roll < 0.35
            flap if tech ≥ 1 and roll < 0.6
            full otherwise
-    move = findTuck(...) | proposeMove(R, m, t, kind); fallback: a full move on t
+    move = find_tuck(...) | propose(R, m, t, kind); fallback: a full move on t
     full fold: c uniform among candidates, side ±1 at 50/50, dir over at 0.62
     flap move that fails isValid → retry this step
     apply move
@@ -312,25 +315,28 @@ repeat up to hi steps:
 fail
 ```
 
-The pruning is sound because a fold never increases the number of occupied positions:
-it is a union of the stationary part and the reflected moving part.
+The size cutoffs are search heuristics. A partial fold can separate layers
+that previously occupied the same position.
 
 ### 6.3 Outer loop
 
 ```
 for attempt in 1..18000:
-    res = tryFolds(R, lo, hi, diag, tech)
+    res = Search::attempt(R, lo, hi, diag, tech)
     if res passes the print and validity checks: stop
 ```
 
-The selector shows the fold ranges for the current settings. Retries use the same bounds.
+The adapter tries up to 32 deterministic seeds when a candidate fails the
+shortcut check. If the search returns no candidate, only hard puzzles and
+profiles with diagonals retry. Every attempt uses the same fold range.
 
 ### 6.4 Randomness and determinism
 
-`rng` is mulberry32 seeded with `seed·7919 + 17 + diag·104729 + tech·1299709`. The same
-inputs on the **same code version** give the same puzzle. `decoy` is not part of the
-seed, and decoys are drawn after the folds, so the decoy slider changes the print
-but not the solution. `level` changes the solution only through the search bounds.
+`Rng` uses mulberry32 with initial state
+`(seed + retry·1000000)·7919 + 17 + diag·104729 + tech·1299709` modulo 2³².
+The public seed range is 1–999999. Each retry has its own disjoint range.
+The same inputs on the same code version give the same puzzle. Decoys are drawn
+after the folds, but can reveal a shortcut that changes the accepted solution.
 
 ### 6.5 Measured performance (node, prototype)
 
@@ -360,7 +366,7 @@ square, so they cannot break the solution.
 
 ### 7.1 Checking the printed puzzle for shortcuts
 
-Both generators pass the painted candidate, including decoys, through
+The WASM adapter passes the painted candidate, including decoys, through
 `refineSolution` in `src/core/short-solution.ts`. For A and B the search considers
 all shorter solutions using full horizontal and vertical folds. A state consists
 of the bounding box and the two visible colours at each quarter. Folding over
@@ -423,10 +429,6 @@ The weights are hand-picked and not calibrated (§10).
 3. **Paper thickness is ignored.** Stacks can get deep (16+ layers at one position).
    Real 8×8 paper with many layers will not fold flat, and tucks into thick stacks are
    hard. There is no limit on layer count.
-4. **Flap retry guard does nothing.** In `tryFolds`, an invalid flap does `step--` and
-   checks `folds.length + 1 > hi * 3`, which can never be true. The loop still ends
-   with probability 1, because a full fold is drawn with probability ≥ 0.4 on each
-   retry, but it has no hard bound. Fix with a real retry counter.
 
 ### Puzzle quality
 5. **Partial shortcut coverage.** Section 7.1 covers full grid-line folds. The
@@ -443,12 +445,11 @@ The weights are hand-picked and not calibrated (§10).
    tucks are visible only from the text.
 
 ### Engineering
-10. **Thin test coverage.** `test/` has checker fixtures, property tests and golden
-    snapshots over a sample of 24 settings, and print registration tests, but no unit
-    tests of geometry helpers or rendering yet.
-11. **Determinism is tied to the code.** Any change in the order of RNG calls changes
-    every sheet with a given number. Published puzzles must be stored as data, or the
-    generator must be versioned.
+10. **Coverage.** `sampleCases()` in `test/helpers.ts` selects fixed inputs
+    for replay and snapshot tests. The sample covers only part of the input space.
+11. **Reproducibility.** The same build and settings must reproduce a puzzle.
+    Search changes can affect existing codes. Save the actual print and answer
+    together when a specific edition must stay available.
 12. **Search is rejection sampling.** Time varies a lot (ms to seconds) and depends on
     luck.
 13. **Restricted move families.** A flap is a single connected component, never a
@@ -457,43 +458,56 @@ The weights are hand-picked and not calibrated (§10).
 14. **Browser coverage.** The WebAssembly worker path has a headless Chrome smoke
     check outside CI. A worker or WASM startup failure is reported in the interface.
 
-## 11. Improvement ideas
+## 11. Evaluating generator changes
 
-Roughly in order of value.
+Prefer the version with a demonstrated benefit to players. A changed digest
+flags a case for investigation. It cannot say which solution is better.
 
-1. **Module and tests.** Move the core into an ES module (`core/`) with
-   `node:test` suites:
-   - checker fixtures: known-valid and known-invalid states, including the
-     counter-examples from §5;
-   - property tests over many seeds: `verify(p) === true`, exactly 64 quarters of each
-     colour, determinism for a fixed seed;
-   - snapshot tests of a few sheets per generator version.
-2. **Versioned output.** Add `generatorVersion` to every puzzle. Store accepted puzzles
-   (sheet + solution) as JSON, so a printed book never depends on regeneration.
-3. **Solver.** Write a breadth-first or iterative-deepening search from the flat sheet
-   using the same move set, with canonical state hashing (layer orders up to
-   translation and symmetry). It enables:
-   - shortest-solution length as the real difficulty measure;
-   - rejection of sheets that have shortcuts or many solutions;
-   - checking hand-made sheets, including encodings of the original levels.
-4. **Layer and thickness limits.** Add a maximum stack height per position and a
-   maximum flap thickness, tuned with real paper.
-5. **Fewer wasted moves.** Forbid moves that restore a previous state (keep a hash set
-   of visited states) and moves that simply reverse the last one.
-6. **Smarter search.** Use weighted line choice (prefer lines that shrink the bbox
-   towards 4×4), beam search, or backtracking instead of restarting from a blank sheet.
-   Precompute and cache full-fold sequences, then insert flaps and tucks into them.
-7. **Faster `isValid`.** Re-check only the edges touched by a move and use typed arrays.
-   This matters once a solver calls it millions of times.
-8. **More techniques.** Inside and outside reverse folds, tucks with depth varying by
-   position, multi-component flaps. Also variants: sheets with slits or non-square
-   outlines (see the Delft generator below).
-9. **Better instructions.** A crease-pattern (mountain/valley) view of the flat sheet,
-   step diagrams of both faces, an animated or 3D fold preview, and an interactive
-   "fold it yourself" mode that uses the same engine.
-10. **Print pipeline.** Single-sheet PDF export with duplex registration, bleed,
-    calibration and an answer page is done ([printing.md](printing.md)). Still missing:
-    batch generation of a 100-sheet book with a difficulty curve.
+### 11.1 Compare the same inputs
+
+Record both revisions, the seed range, profiles, print modes, decoy settings
+and runtime. Include the reported failure and neighbouring seeds. For a broad
+comparison, sample A–H with both print modes and decoy rates of 0% and 50%.
+Keep the cases fixed across runs and report results separately per profile.
+Count failed requests as well as successful outputs.
+
+| Question | Method | Report |
+|---|---|---|
+| Does the answer work? | Replay with `verify()`, compare intermediate states, check final colours, fold range and technique counts. | Invalid answers and failed requests with their input codes. |
+| Is the answer needlessly long? | For A/B independently enumerate shorter full horizontal and vertical paths using the fold engine. For C–H record which alternatives were explored. | Shortcuts found, folds saved and searches left incomplete. |
+| Is the set varied? | Compare printed faces for a fixed worksheet. Ignore puzzle numbers and answer metadata. | Exact duplicates and, if checked, rotated or mirrored duplicates separately. |
+| Can players follow the answer? | Print the sheet and answer together. Try each step, especially tucks, and inspect both faces. | Paper, cell size, time, hints and the first blocked or unclear step. |
+| Is performance acceptable? | Run `node scripts/bench-generation.mjs 3` on each revision under the same conditions. | Median milliseconds by case and for the six-puzzle batch. |
+
+The benchmark measures a fixed sample and checks replay and repeatability.
+The wider comparison, independent enumeration and paper trial are separate
+review methods. A successful test run alone cannot establish those results.
+
+### 11.2 Decide what to keep
+
+- Reject an invalid solution. Preserve the failing case as a regression test.
+- For the same valid print, prefer a shorter answer within the profile.
+  For example, A-31 can be folded in half twice. Keep the print and show
+  two steps. A B puzzle that folds in three steps needs a different print.
+- When a change reshuffles many codes, measure the defect it addresses over
+  the sample. Explain any cost in speed, variety or failed requests.
+- Distinguish a proven minimum within a stated move set from the shortest
+  answer found so far. Several valid answers can exist.
+
+### 11.3 Review golden snapshots
+
+1. Run `make check` before updating the baseline. Identify which cases changed.
+   The digest covers printed faces, moves, top colour, decoy count and stars.
+   Intermediate states are checked separately in `test/generate.test.ts`.
+2. Compare the old and new results. Explain the cause, add a test for the
+   desired behaviour and check any affected diagrams or PDFs.
+3. Once the changes are intentional and justified, run
+   `npm run test:update-golden`. Inspect `git diff -- test/golden.json` and
+   rerun `make check`. Use `SITE_DOMAIN=foldopia.projlet.com make check` to
+   include the hosted pages.
+4. Record limitations and any impact on saved puzzle codes. Updating snapshots
+   does not itself require a version bump. Release actions still require
+   review, manual testing and explicit approval.
 
 ## 12. References
 
