@@ -84,6 +84,29 @@ test('retry seeds do not reuse other public puzzle codes', () => {
   }
 });
 
+test('former H stream collisions produce different folds and prints', () => {
+  for (const [seed, decoy] of [[14, 0.5], [28, 0]] as const) {
+    const a = generate(seed, 'hard', decoy, 3, 2, true);
+    const b = generate(seed + 7, 'hard', decoy, 3, 2, true);
+    assert.ok(a && b && verify(a) && verify(b));
+    assert.notDeepEqual(a.folds, b.folds);
+    assert.notDeepEqual(a.faces, b.faces);
+    if (decoy) assert.ok(a.decoys && b.decoys);
+  }
+});
+
+test('single-sided D retains a varied opening worksheet without decoys', () => {
+  const sheet = new Worksheet();
+  let accepted = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const p = generate(seed, 'mid', 0, 1, 1, true);
+    assert.ok(p && verify(p));
+    if (sheet.accept(p)) accepted++;
+  }
+  // Sample regression guard only. Different public codes may still coincide.
+  assert.ok(accepted >= 15, `only ${accepted} distinct D puzzles among the first 20`);
+});
+
 test('reject invalid inputs before WASM can coerce them', () => {
   for (const seed of [0, 1.25, 1000000, NaN]) assert.equal(generate(seed), null);
   for (const decoy of [NaN, -0.1, 0.51]) assert.equal(generate(1, 'easy', decoy), null);

@@ -28,7 +28,7 @@ test('A keeps genuine three-fold puzzles and B rejects two- and three-fold layou
     assert.ok(p && verify(p));
     assert.ok(p.folds.length >= 4 && p.folds.length <= 5);
     assert.equal(shortestStraightSolution(p.faces, p.folds.length - 1), null);
-    if (seed === 45) assert.equal(p.folds.length, 4);
+    if (seed === 7) assert.equal(p.folds.length, 4);
   }
 });
 

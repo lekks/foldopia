@@ -18,7 +18,7 @@ export interface PuzzleCode {
 
 export function codeLimit({ profile, decoyPercent, doubleSided }: PuzzleCode): number {
   if (decoyPercent) return maxSeed;
-  if (profile === 'A') return doubleSided ? easyDuplex.length : easySingle.length;
+  if (profile === 'A') return doubleSided ? easyDuplex : easySingle;
   if (profile === 'B') return doubleSided ? mediumDuplex : mediumSingle;
   return maxSeed;
 }

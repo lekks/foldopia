@@ -332,7 +332,8 @@ for attempt in 1..18000:
 
 For a single-sided puzzle with a required flap or tuck, try a targeted
 finish once all required moves are present and the minimum length is at
-most two steps away. Shuffle the full grid folds that reduce each oversized
+most two steps away. For single-sided D, wait until just one step remains.
+This leaves step four open for a flap or another full fold. Shuffle the full grid folds that reduce each oversized
 dimension to four cells. Accept only a filled square of the allowed length
 with both faces from the printed front. Fall back to regular proposals on
 failure. For minimum lengths of six or more, aim to complete the diagonals
@@ -342,30 +343,37 @@ sample at most eight shuffled crease combinations per tuck proposal.
 The adapter normally tries up to 32 deterministic seeds after shortcut
 rejections. D, single-sided puzzles with tucks and A/B decoy blocks get 128.
 If the kernel returns no candidate, only hard puzzles, profiles with
-diagonals and decoy blocks retry. The fold range stays fixed. B without
-decoys uses the index below instead of the random search.
+diagonals and decoy blocks retry. The fold range stays fixed. A and B without
+decoys use the index below instead of the random search.
 
 ### 6.4 Randomness and determinism
 
-`Rng` uses mulberry32 with initial state
-`(seed + retry·1000000)·7919 + 17 + diag·104729 + tech·1299709` modulo 2³².
-The maximum public seed is 999999. Each retry has its own disjoint range.
-The same inputs on the same build give the same puzzle. Decoys are drawn
-after the folds, but can reveal a shortcut that changes the accepted solution.
+The kernel uses [Philox2x32-10](https://github.com/DEShawResearch/random123/blob/main/include/Random123/philox.h)
+with two compile-time checks against [Random123 test vectors](https://github.com/DEShawResearch/random123/blob/main/tests/kat_vectors).
+The counter is a pair of 32-bit words. The first counts blocks from zero.
+The second is `seed + retry × 1000000`, with public numbers 1–999999.
+Each block yields two draws, high word first. The next draw consumes the
+saved low word before another block is generated. The counter cannot wrap.
+
+The key encodes the minimum and maximum fold counts, diagonal quota,
+technique and print mode. Painting has a separate key and starts at block
+zero for each candidate. Catalogue orientation and shuffling use dedicated
+keys. Changing decoy density can still expose a shortcut and force a retry.
+Within a build, identical inputs yield the same puzzle. Separate counters
+prevent the old stream overlap but different choices can produce the same print.
 
 #### Print allocation and worksheets
 
-A without decoys uses a finite index in `src/core/easy.ts`. Enumerating
+A and B without decoys share a finite index in `catalogue.h`. Enumerating
 all two- and three-step full grid folds from 8×8 to 4×4, retaining front-only
 prints and trying both colour assignments yields 248 exact prints, 62 up to
 rotation and 33 up to rotation and reflection. Duplex printing permits 103
 classes under rotation and reflection. The public codes are A-1 through A-33
 and %A-1 through %A-103. Older numbers above these limits are retired.
 
-The index stores one kernel seed per class. Visit raw WASM seeds in ascending
-order and refine each solution. Reserve tutorial seed 31 first and insert
-it at A-31. Keep classes in order of first appearance. If an answer was
-already used, take the next seed in that class with a fresh answer.
+The kernel saves two- and three-fold paths directly during enumeration.
+There is no list of source seeds to recalculate after RNG changes.
+A-31 retains the illustrated print and two half-folds.
 `test/easy.test.ts` independently enumerates the folds and verifies both sets.
 
 B without decoys has 983 single-sided designs (282 four-fold and 701
@@ -373,11 +381,11 @@ five-fold) and 22,064 duplex designs (2,628 and 19,436). On first use the
 kernel enumerates paths of length two through five in increasing order.
 It tracks only the cell and paper side exposed at each position. The first
 occurrence of each print under all eight square symmetries is shortest.
-Paths of length two and three exclude A designs. For a single-sided print,
+Recording A first excludes its designs from B. For single-sided B,
 also exclude a shorter path that exposes precisely the dark cells and a
 subset of the light cells with the white back supplying the remainder.
 When both colour assignments give distinct prints, use different orientations
-so they have different exposed cells. Shuffle both indexes deterministically.
+so they have different exposed cells. Shuffle all four indexes deterministically.
 Replay the selected path with the full layer model. Run
 `FULL_CATALOGUE=1 make check` to verify every entry including duplex B.
 
@@ -627,6 +635,25 @@ checks. Existing codes can change and out-of-range A/B catalogue links now
 show an error. On Node 24.22.3 the three-round benchmark median for six
 puzzles fell from 2733 to 826 ms. The duplex hard case rose from 165 to
 263 ms. These timings describe this sample only.
+
+### 11.5 Stream and variety review against 18e6a86
+
+The old random streams overlapped for H-14-50 and H-21-50, and for
+H-28 and H-35. The new pairs differ in both folds and paint. A targeted
+finish on the last fold alone also raises the number of distinct clean
+single-sided D designs from 42 to 68 in the first 100 codes.
+See [measurements and limitations](variety.md) for two further ranges.
+The three-round benchmark on Node 24.22.3 measured 1249 ms for the
+six-puzzle batch, up from 826 ms in §11.4. The duplex hard case took
+164 ms, down from 263 ms. The two runs had different background loads.
+
+All 27 snapshot digests changed. Comparing the same inputs with the old
+kernel showed changes in fold count for 9 cases, rating for 5 and decoy
+count for 26. The new answers replayed successfully. Each PDF had the
+expected page count including the solution. A-31 retains the original
+tutorial. B-45 now takes five folds and B-7 covers the four-fold test.
+Existing links may produce different puzzles, including reordered A/B
+catalogues. Keep a PDF when the exact print and solution matter.
 
 ## 12. References
 

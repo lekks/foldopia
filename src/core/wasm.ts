@@ -137,15 +137,10 @@ export function createGenerator(module: WebAssembly.Module) {
     if (level === 'hard' || diag !== 0 || tech !== 0 || !Number.isInteger(seed) || seed < 1 || seed > maxSeed) {
       return generate(seed, level, decoy, diag, tech, singleSided);
     }
-    if (level === 'mid' && decoy === 0) {
-      if (seed > (singleSided ? mediumSingle : mediumDuplex)) return null;
-      return generate(seed, level, decoy, diag, tech, singleSided);
-    }
-    if (level === 'easy' && decoy === 0) {
-      const source = (singleSided ? easySingle : easyDuplex)[seed - 1];
-      if (!source) return null;
-      const puzzle = generate(source, level, decoy, diag, tech, singleSided);
-      return puzzle && { ...puzzle, seed };
+    if (decoy === 0) {
+      const limit = level === 'easy' ? (singleSided ? easySingle : easyDuplex)
+        : (singleSided ? mediumSingle : mediumDuplex);
+      return seed <= limit ? generate(seed, level, decoy, diag, tech, singleSided) : null;
     }
     const start = Math.floor((seed - 1) / blockSize) * blockSize + 1;
     const id = [start, level, decoy, singleSided].join('/');

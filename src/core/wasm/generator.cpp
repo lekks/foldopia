@@ -13,13 +13,34 @@ int min(int a, int b) { return a < b ? a : b; }
 int max(int a, int b) { return a > b ? a : b; }
 int floor_cell(int v) { return v >= 0 ? v / S : (v - S + 1) / S; }
 
+// Philox2x32-10. The two counter words identify a block and a kernel seed.
+// Known-answer vectors: https://github.com/DEShawResearch/random123/blob/main/tests/kat_vectors
+constexpr uint64_t philox(uint32_t x, uint32_t y, uint32_t key) {
+    for (int round = 0; round < 10; ++round) {
+        uint64_t product = uint64_t(x) * 0xd256d193u;
+        x = uint32_t(product >> 32) ^ y ^ key;
+        y = uint32_t(product);
+        key += 0x9e3779b9u;
+    }
+    return (uint64_t(x) << 32) | y;
+}
+static_assert(philox(0, 0, 0) == 0xff1dae596cd10df2ULL);
+static_assert(philox(0x243f6a88, 0x85a308d3, 0x13198a2e) == 0xdd7ce038f62a4c12ULL);
+
 struct Rng {
-    uint32_t seed;
+    uint32_t seed, key = 0;
+    uint32_t block = 0, spare = 0;
+    bool pending = false;
     double next() {
-        seed += 0x6d2b79f5u;
-        uint32_t t = (seed ^ (seed >> 15)) * (seed | 1u);
-        t ^= t + (t ^ (t >> 7)) * (t | 61u);
-        return (t ^ (t >> 14)) / 4294967296.0;
+        if (pending) {
+            pending = false;
+            return spare / 4294967296.0;
+        }
+        if (block == UINT32_MAX) __builtin_trap();
+        uint64_t pair = philox(block++, seed, key);
+        spare = uint32_t(pair);
+        pending = true;
+        return uint32_t(pair >> 32) / 4294967296.0;
     }
     int index(int count) { return int(next() * count); }
     template <typename Item>
@@ -504,12 +525,15 @@ struct Search {
         bool tucked = false, flapped = false;
         // Leave room for the targeted finish. Give a pocket two folds to form.
         const bool aim = single && lo >= 6;
+        // In single-sided D, finishing both axes after step three heavily
+        // favours the same early flap. Leave the penultimate fold open.
+        const int finishWindow = single && tech == 1 && diag == 1 && lo == 5 && hi == 5 ? 1 : 2;
         const int diagonalDeadline = aim ? lo - 2 : hi;
         // A rejected flap leaves steps unchanged. Bound proposals separately.
         for (int proposals = 0; steps < hi && proposals < 3 * hi; ++proposals) {
             State &next = scratch[steps % 2];
             int left = diag - diagonals;
-            if (single && (tucked || (tech == 1 && flapped)) && !left && lo - steps <= 2) {
+            if (single && (tucked || (tech == 1 && flapped)) && !left && lo - steps <= finishWindow) {
                 if (finish(rng, *m, steps, lo, hi)) return true;
             }
             bool wantDiag = left > 0 && (left >= diagonalDeadline - steps || rng.next() < 0.45);
@@ -652,18 +676,22 @@ void set_neighbor(int facet, int edge, int neighbor, int x, int y) {
 
 const int32_t *generate_puzzle(int seed, int lo, int hi, double decoy, int diag, int tech, int single) {
     if (lo < 2 || hi < lo || hi > MaxFolds || diag < 0 || diag > 3 || tech < 0 || tech > 2) return nullptr;
-    Rng rng{uint32_t(seed) * 7919u + 17u + uint32_t(diag) * 104729u + uint32_t(tech) * 1299709u};
+    // Disjoint key fields. Decoy density only affects painting.
+    const uint32_t profile = lo | (hi << 4) | (diag << 8) | (tech << 10) | ((single != 0) << 12);
+    Rng rng{uint32_t(seed), profile};
     Search search;
     init(search.flat);
-    if (lo == 4 && hi == 5 && !diag && !tech && !decoy) {
-        if (seed < 1 || seed > (single ? catalogue::SingleCount : catalogue::DuplexCount)) return nullptr;
-        bool dark = catalogue::select(search, seed, single);
+    const bool easy = lo == 2 && hi == 3;
+    if ((easy || (lo == 4 && hi == 5)) && !diag && !tech && !decoy) {
+        int limit = easy ? catalogue::index.easy.limit(single) : catalogue::index.medium.limit(single);
+        if (seed < 1 || seed > limit) return nullptr;
+        bool dark = catalogue::select(search, seed, single, easy);
         return serialize(search, rng, 0, 0, single, dark ? Dark : Light) ? result : nullptr;
     }
     for (int attempt = 0; attempt < 18000; ++attempt) {
         if (search.attempt(rng, lo, hi, diag, tech, single != 0)) {
-            // Invalid candidates must not consume paint draws or stop the search for this seed.
-            Rng paintRng = rng;
+            // A rejected candidate cannot advance the search through paint draws.
+            Rng paintRng{uint32_t(seed), profile | 0x2000u};
             int top = paintRng.next() < 0.5 ? Dark : Light;
             if (serialize(search, paintRng, decoy, diag, single != 0, top)) return result;
         }
