@@ -4,12 +4,12 @@ import { defaultProfile, formatCode, maxSeed, parseCode, profileIds, profileLabe
 import type { Profile, PuzzleCode } from './profiles.ts';
 // The generator page: reads the controls, generates in a worker, draws the sheet and the solution.
 
-import { applyFold, bbox, describe, initState, isDiagonal, N } from '../core/index.ts';
+import { applyFold, describe, initState, isDiagonal, N } from '../core/index.ts';
 import type { FlapMove, FullMove, MoveKind, Puzzle, TuckMove } from '../core/index.ts';
 import { canvasLabeler } from './labels.ts';
 import { batchAnswersPdf, batchPdf, BATCH_CELLS, calibrationPdf, CELLS, DEFAULT_CELL, puzzlePdf } from './print.ts';
 import type { Flip, PaperSize, PrintOptions } from './print.ts';
-import { DEFAULT_INK, numberCell, sheetSvg, stepSvg } from './render.ts';
+import { DEFAULT_INK, numberCell, sheetSvg, solutionHtml } from './render.ts';
 import type { Appearance } from './render.ts';
 import type { GenerateArgs, WorkerReply, WorkerRequest } from './worker.ts';
 import workerSource from 'virtual:worker-source';
@@ -356,15 +356,7 @@ function show(): void {
     `<span>${text.rating} <span class="stars" aria-label="${p.stars} ${text.outOfFive}">${'■'.repeat(p.stars)}${'□'.repeat(5 - p.stars)}</span></span>` +
     `<span>${text.check} <b>${text.solvable}</b></span>`;
 
-  const items = p.folds.map((f, i) => {
-    const nb = bbox(p.states[i + 1]!);
-    return `<li><span class="n">${text.step} ${i + 1} · ${f.box.w}×${f.box.h} → ${nb.w}×${nb.h}${f.kind === 'full' ? '' : text[f.kind]}</span>${stepSvg(p.states[i]!, p.faces, f, appearance, 'top', p.singleSided)}<p>${describe(f, language)}</p></li>`;
-  });
-  const last = p.states[p.states.length - 1]!;
-  items.push(`<li class="final"><span class="n">${messages[language].complete}</span><div class="final-pair">` +
-    `<div>${stepSvg(last, p.faces, null, appearance, 'top', p.singleSided)}${text.top}: ${p.topColor === 'B' ? text.dark : text.light}</div>` +
-    `<div>${stepSvg(last, p.faces, null, appearance, 'bottom', p.singleSided)}${text.bottom}: ${p.topColor === 'B' ? text.light : text.dark}</div></div></li>`);
-  $('steps').innerHTML = items.join('');
+  $('steps').innerHTML = solutionHtml(p, appearance, language);
   $('steps').hidden = !ui.showSol;
   $('solBox').hidden = ui.showSol;
   store(STORAGE_KEY, JSON.stringify({ code: puzzleCode(p), color: ui.color }));

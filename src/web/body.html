@@ -1,13 +1,21 @@
 <div class="wrap">
   <header>
-    <h1>Fold<span>opia</span></h1>
+    <div class="brand">Fold<span>opia</span></div>
     <!-- FOLDOPIA_LANGUAGE_START -->
     <select id="language" data-i18n-aria-label="language" aria-label="Язык">
       <option value="ru" lang="ru">Русский</option>
       <option value="en" lang="en">English</option>
     </select>
     <!-- FOLDOPIA_LANGUAGE_END -->
-    <p class="lede"><span data-i18n="intro">Foldopia — независимый генератор уровней для головоломок со складыванием бумаги, вдохновлённый Manifold («Квадригами»). Создавайте новые задания, скачивайте листы для печати и открывайте пошаговые решения. Распечатайте PDF, вырежьте задания и сложите каждый лист 8×8 в квадрат 4×4 с однотонной тёмной и светлой сторонами.</span></p>
+    <div class="intro">
+      <div>
+        <h1 data-i18n="heading">Генератор уровней для любителей «Квадригами»</h1>
+        <p data-i18n="intro">Решили все задания «Квадригами» (Manifold)? Выберите сложность и создайте новые головоломки с пошаговыми решениями. Скачайте PDF, распечатайте и вырежьте задания.</p>
+        <p data-i18n="goal">Сложите лист 8×8 в квадрат 4×4 так, чтобы одна сторона была полностью тёмной, а другая — светлой.</p>
+        <p class="note" data-i18n="independent">Foldopia — независимый проект, вдохновлённый механикой «Квадригами».</p>
+      </div>
+      <!-- FOLDOPIA_GUIDE -->
+    </div>
   </header>
 
   <section id="batchSection" class="print-section" aria-labelledby="batchTitle">
@@ -194,6 +202,31 @@
     </details>
   </section>
 
+  <section class="faq" aria-labelledby="faqTitle">
+    <h2 id="faqTitle" data-i18n="faq">Частые вопросы</h2>
+    <details class="howto">
+      <summary data-i18n="aboutQuestion">Что такое «Квадригами» (Manifold)?</summary>
+      <p data-i18n="aboutAnswer">Это бумажная головоломка. Лист нужно сложить в квадрат с одной белой и одной чёрной стороной. В Foldopia цель та же, а оттенки можно выбрать самостоятельно.</p>
+      <p><span data-i18n="publishers">Об оригинальной игре на сайтах издателей</span> · <a href="https://www.lifestyleltd.ru/games/manifold/" lang="ru">«Квадригами»</a> · <a href="https://kangagames.com/manifold.html" lang="en">Manifold</a></p>
+    </details>
+    <details class="howto">
+      <summary data-i18n="moreQuestion">Где взять новые уровни, если все задания «Квадригами» решены?</summary>
+      <p data-i18n="moreAnswer">Выберите сложность и нажмите «Новое задание». Чтобы собрать сразу несколько головоломок, укажите количество и нажмите «Создать лист». Запишите код понравившегося задания, чтобы вернуться к нему позже.</p>
+    </details>
+    <details class="howto">
+      <summary data-i18n="originalQuestion">Это задания из оригинального набора?</summary>
+      <p data-i18n="originalAnswer">Нет. Foldopia создаёт головоломки по собственному алгоритму. Коды заданий относятся только к Foldopia и не соответствуют номерам из набора.</p>
+    </details>
+    <details class="howto">
+      <summary data-i18n="printQuestion">Как распечатать головоломки дома?</summary>
+      <p data-i18n="printAnswer">В разделе «Лист заданий» выберите размер клетки, создайте лист и скачайте PDF. Печатайте на белой бумаге в масштабе 100 %. Для листа заданий достаточно одностороннего принтера.</p>
+    </details>
+    <details class="howto">
+      <summary data-i18n="solutionQuestion">Где посмотреть решение?</summary>
+      <p data-i18n="solutionAnswer">Нажмите «Показать решение» под головоломкой, чтобы увидеть каждый сгиб. Для готового листа нажмите «Открыть решения в новой вкладке».</p>
+    </details>
+  </section>
+
   <!-- FOLDOPIA_FEEDBACK_START -->
   <details id="feedback" hidden>
     <summary><span class="section-title" data-i18n="feedback">Обратная связь</span></summary>
@@ -217,7 +250,9 @@
   </details>
   <!-- FOLDOPIA_FEEDBACK_END -->
 
+  <!-- FOLDOPIA_FOOTER -->
   <footer>
+    <p class="disclaimer" data-i18n="disclaimer">Foldopia — независимый проект. Проект не связан с издателями «Квадригами» и Manifold и не имеет их официального одобрения. Названия игр упомянуты для пояснения принципа головоломки. Все задания создаёт алгоритм Foldopia.</p>
     <span id="buildVersion"><span data-i18n="version">Версия</span> <!-- FOLDOPIA_VERSION --></span>
     <!--
 Required Notice: Copyright 2026 lekks

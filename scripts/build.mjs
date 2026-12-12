@@ -31,31 +31,51 @@ if (siteDomain && !/^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d](?:[a-z\d-]*[a-z\
 
 const locales = {
   en: {
-    path: '/', name: 'English',
-    title: 'Foldopia — Printable Paper-Folding Puzzle Generator',
-    description: 'Generate paper-folding puzzles: fold an 8×8 sheet into a 4×4 square. Download printable PDF puzzles with step-by-step solutions.',
+    name: 'English', locale: 'en_US', imageAlt: 'Foldopia paper-folding puzzle',
+    generator: {
+      path: '/',
+      title: 'Foldopia — Paper Puzzle Level Generator for Manifold Fans',
+      description: 'An independent puzzle level generator for Manifold fans. Create paper-folding puzzles, download printable PDF worksheets and explore step-by-step solutions.',
+    },
+    rules: {
+      path: '/rules/',
+      title: 'How to Solve Foldopia Paper Puzzles — Rules and Example',
+      description: 'Learn valley and mountain folds with a step-by-step example. Fold an 8×8 sheet into a 4×4 square and check both sides.',
+    },
   },
   ru: {
-    path: '/ru/', name: 'Русский',
-    title: 'Генератор бумажных головоломок для печати — Foldopia',
-    description: 'Создавайте новые головоломки со складыванием бумаги. Скачивайте листы заданий в PDF для печати и открывайте пошаговые решения.',
+    name: 'Русский', locale: 'ru_RU', imageAlt: 'Бумажная головоломка Foldopia',
+    generator: {
+      path: '/ru/',
+      title: 'Foldopia — генератор уровней для любителей «Квадригами»',
+      description: 'Независимый генератор уровней для любителей «Квадригами» (Manifold). Создавайте задания разной сложности, скачивайте PDF для печати и смотрите пошаговые решения.',
+    },
+    rules: {
+      path: '/ru/rules/',
+      title: 'Как складывать бумажные головоломки Foldopia — правила и пример',
+      description: 'Научитесь складывать лист 8×8 в квадрат 4×4. Разберите сгибы «гора» и «долина» на примере задания с пошаговыми схемами.',
+    },
   },
 };
 const languages = Object.keys(locales);
-const publicUrl = language => 'https://' + siteDomain + locales[language].path;
-const russianPage = join(dist, locales.ru.path, 'index.html');
+const pages = ['generator', 'rules'].flatMap(page => languages.map(language => ({
+  page, language, file: join(dist, locales[language][page].path, 'index.html'),
+})));
+const publicUrl = (language, page) => 'https://' + siteDomain + locales[language][page].path;
 const oldEnglishPage = join(dist, 'en', 'index.html');
 
 const common = { bundle: true, format: 'iife', target: 'es2022', charset: 'utf8', minify: !watch, logLevel: 'warning' };
 
 // `import workerSource from 'virtual:worker-source'` gives the app the bundled worker as a string,
 // which it starts from a Blob URL: one HTML file, no separate worker file to serve.
+let tutorialModule;
 const workerSource = {
   name: 'worker-source',
   setup(b) {
     b.onResolve({ filter: /^virtual:worker-source$/ }, () => ({ path: 'worker-source', namespace: 'virtual' }));
     b.onLoad({ filter: /.*/, namespace: 'virtual' }, async () => {
       const wasm = buildGeneratorWasm();
+      if (siteDomain) tutorialModule = new WebAssembly.Module(wasm);
       const out = await build({
         ...common, entryPoints: [join(src, 'worker.ts')], write: false, metafile: true,
         define: { FOLDOPIA_WASM_BASE64: JSON.stringify(wasm.toString('base64')) },
@@ -65,6 +85,7 @@ const workerSource = {
         loader: 'js',
         watchFiles: [
           manifest, generatorSource, ...pageFiles,
+          ...(siteDomain ? [join(src, 'guide.ts'), join(src, 'share.png')] : []),
           ...(publishVerificationFiles ? verificationFiles.map(file => join(src, file)) : []),
           ...Object.keys(out.metafile.inputs).map(f => resolve(root, f)),
         ],
@@ -78,18 +99,22 @@ const safeScript = js => js.replace(/<\/script/gi, '<\\/script');
 const escapeHtml = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-async function loadTranslations() {
+async function loadPageTools() {
   // Bundle dependencies together so editing an imported dictionary changes the module URL.
   const { outputFiles: [bundle] } = await build({
-    ...common, entryPoints: [join(src, 'i18n.ts')], format: 'esm', platform: 'node', write: false,
+    ...common, entryPoints: [join(src, 'guide.ts')], format: 'esm', platform: 'node', write: false,
   });
   return import('data:text/javascript;base64,' + Buffer.from(bundle.contents).toString('base64'));
 }
 
-function localizeBody(body, language, { messages, pageTranslations }) {
+function languageLink(language, page) {
   const alternate = languages.find(candidate => candidate !== language);
-  const link = '<a id="language" href="' + locales[alternate].path + '" hreflang="' + alternate
+  return '<a id="language" href="' + locales[alternate][page].path + '" hreflang="' + alternate
     + '" lang="' + alternate + '">' + locales[alternate].name + '</a>';
+}
+
+function localizeBody(body, language, { messages, pageTranslations }) {
+  const link = languageLink(language, 'generator');
   const localized = body.replace(/<!-- FOLDOPIA_LANGUAGE_START -->[\s\S]*?<!-- FOLDOPIA_LANGUAGE_END -->/, link);
   const dictionary = pageTranslations[language];
   if (!dictionary) return localized;
@@ -103,15 +128,22 @@ function localizeBody(body, language, { messages, pageTranslations }) {
       (_, tag, cell, type) => tag + escapeHtml(messages[language].cellSize(Number(cell), type === 'batch')));
 }
 
-function pageMetadata(language) {
-  const { title, description } = locales[language];
+function pageMetadata(language, page) {
+  const { title, description } = locales[language][page];
+  const og = {
+    type: 'website', site_name: 'Foldopia', locale: locales[language].locale,
+    title, description, url: publicUrl(language, page),
+    image: 'https://' + siteDomain + '/share.png', 'image:alt': locales[language].imageAlt,
+    'image:width': '1200', 'image:height': '630',
+  };
   return [
     '<title>' + escapeHtml(title) + '</title>',
     '<meta name="description" content="' + escapeHtml(description) + '">',
-    '<link rel="canonical" href="' + publicUrl(language) + '">',
+    ...Object.entries(og).map(([key, value]) => `<meta property="og:${key}" content="${escapeHtml(value)}">`),
+    '<link rel="canonical" href="' + publicUrl(language, page) + '">',
     ...languages.map(alternate => '<link rel="alternate" hreflang="' + alternate
-      + '" href="' + publicUrl(alternate) + '">'),
-    '<link rel="alternate" hreflang="x-default" href="' + publicUrl('en') + '">',
+      + '" href="' + publicUrl(alternate, page) + '">'),
+    '<link rel="alternate" hreflang="x-default" href="' + publicUrl('en', page) + '">',
   ].join('\n');
 }
 
@@ -121,7 +153,7 @@ function englishRedirect() {
 <head>
 <meta charset="utf-8">
 <title>Foldopia</title>
-<link rel="canonical" href="${publicUrl('en')}">
+<link rel="canonical" href="${publicUrl('en', 'generator')}">
 <script>location.replace('/' + location.search + location.hash)</script>
 <noscript><meta http-equiv="refresh" content="0; url=/"></noscript>
 </head>
@@ -131,10 +163,10 @@ function englishRedirect() {
 }
 
 async function writePages(appJs) {
-  const [headTemplate, template, css, mark, packageJson, translations] = await Promise.all([
+  const [headTemplate, template, css, mark, packageJson, pageTools] = await Promise.all([
     ...pageFiles.map(file => readFile(file, 'utf8')),
     readFile(manifest, 'utf8'),
-    siteDomain ? loadTranslations() : undefined,
+    siteDomain ? loadPageTools() : undefined,
   ]);
   const { version } = JSON.parse(packageJson);
   if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) {
@@ -151,13 +183,31 @@ async function writePages(appJs) {
   const analytics = process.env.ANALYTICS_HTML || '';
   const style = `<style>\n${css}</style>`;
   const script = `<script>${safeScript(appJs)}</script>`;
-  const render = (language, hosted) => {
+  const example = pageTools?.buildExample(tutorialModule);
+  const tutorials = example && Object.fromEntries(languages.map(language => {
+    const { generator, rules } = locales[language];
+    return [language, example.localized(language, generator.path, rules.path)];
+  }));
+  const render = (language, page) => {
+    const hosted = Boolean(page);
+    const tutorial = tutorials?.[language];
     const lang = hosted ? 'lang="' + language + '" data-page-language="' + language + '"' : 'lang="' + language + '"';
-    const metadata = hosted ? pageMetadata(language) : '<title>Foldopia</title>';
+    const metadata = hosted ? pageMetadata(language, page) : '<title>Foldopia</title>';
     const pageBody = hosted && feedbackFormId
       ? body.replace(feedbackMarkup, (_, form) => form.replace('FOLDOPIA_FORM_ID', feedbackFormId))
       : withoutFeedback;
-    const markup = hosted ? localizeBody(pageBody, language, translations) : pageBody;
+    let markup = hosted ? localizeBody(pageBody, language, pageTools) : pageBody;
+    if (page === 'rules') {
+      const [, footer] = markup.split('<!-- FOLDOPIA_FOOTER -->');
+      if (!footer) throw new Error('Missing footer in body.html');
+      markup = `<div class="wrap">
+        <header><a class="brand" href="${locales[language].generator.path}">Fold<span>opia</span></a>
+        ${languageLink(language, page)}</header>
+        ${tutorial.guide}
+        ${footer}`;
+    } else {
+      markup = markup.replace('<!-- FOLDOPIA_GUIDE -->', tutorial?.preview ?? '') + script;
+    }
     return `<!doctype html>
 <html ${lang}>
 <head>
@@ -167,7 +217,7 @@ ${head(metadata)}${style}
 ${analytics}
 </head>
 <body>
-${markup}${script}
+${markup}
 </body>
 </html>
 `;
@@ -175,44 +225,49 @@ ${markup}${script}
   // The artifact host wraps the page itself; the extra meta promises that the side gutter clears system bars.
   const artifactMetadata = siteDomain ? '<title>Foldopia</title>\n<meta name="robots" content="noindex">' : '<title>Foldopia</title>';
   const fragment = `${head(artifactMetadata)}<meta name="claude:viewport-fit-sides" content="cover">\n${style}\n\n${withoutFeedback}${script}\n`;
-  const full = siteDomain ? render('en', true) : render('ru', false);
   await mkdir(dist, { recursive: true });
-  const outputs = [writeFile(join(dist, 'index.html'), full), writeFile(join(dist, 'artifact.html'), fragment)];
+  const outputs = [writeFile(join(dist, 'artifact.html'), fragment)];
   for (const file of verificationFiles) {
     const output = join(dist, file);
     outputs.push(publishVerificationFiles ? copyFile(join(src, file), output) : rm(output, { force: true }));
   }
   if (siteDomain) {
-    await Promise.all([russianPage, oldEnglishPage].map(file => mkdir(dirname(file), { recursive: true })));
+    await Promise.all([...pages.map(route => route.file), oldEnglishPage].map(file => mkdir(dirname(file), { recursive: true })));
+    for (const { page, language, file } of pages) outputs.push(writeFile(file, render(language, page)));
     const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
       + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-      + languages.map(language => '  <url><loc>' + publicUrl(language) + '</loc></url>\n').join('')
+      + pages.map(({ language, page }) => '  <url><loc>' + publicUrl(language, page) + '</loc></url>\n').join('')
       + '</urlset>\n';
     outputs.push(
-      writeFile(russianPage, render('ru', true)),
+      copyFile(join(src, 'share.png'), join(dist, 'share.png')),
+      writeFile(join(dist, 'example.svg'), example.sheet),
       writeFile(oldEnglishPage, englishRedirect()),
       writeFile(join(dist, 'CNAME'), siteDomain + '\n'),
       writeFile(join(dist, 'sitemap.xml'), sitemap),
       writeFile(join(dist, 'robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: https://' + siteDomain + '/sitemap.xml\n'),
     );
   } else {
-    for (const file of [russianPage, oldEnglishPage, ...['CNAME', 'sitemap.xml', 'robots.txt'].map(name => join(dist, name))]) {
+    const index = join(dist, 'index.html');
+    outputs.push(writeFile(index, render('ru')));
+    const hostedFiles = ['CNAME', 'sitemap.xml', 'robots.txt', 'example.svg', 'share.png'];
+    const localizedFiles = pages.map(route => route.file).filter(file => file !== index);
+    for (const file of [...localizedFiles, oldEnglishPage, ...hostedFiles.map(name => join(dist, name))]) {
       outputs.push(rm(file, { force: true }));
     }
   }
   await Promise.all(outputs);
   const target = siteDomain ? ` for ${siteDomain}` : '';
-  console.log(`built dist/index.html (${(full.length / 1024).toFixed(1)} KB) and dist/artifact.html${target}`);
+  console.log(`built Foldopia in dist/${target}`);
 }
 
-const pages = {
+const pageWriter = {
   name: 'pages',
   setup(b) {
     b.onEnd(async r => { if (!r.errors.length) await writePages(r.outputFiles[0].text); });
   },
 };
 
-const options = { ...common, entryPoints: [join(src, 'app.ts')], write: false, plugins: [workerSource, pages] };
+const options = { ...common, entryPoints: [join(src, 'app.ts')], write: false, plugins: [workerSource, pageWriter] };
 
 if (watch) {
   const ctx = await context(serve ? { ...options, outfile: join(dist, 'app.js') } : options);

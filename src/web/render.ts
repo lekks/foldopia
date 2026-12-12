@@ -3,7 +3,7 @@ import { messages } from './i18n.ts';
 // Drawings of sheets and fold steps. A drawing is first built as a scene of polygons and lines, which is then
 // written out as SVG for the page or as PDF for printing. Pure: no DOM, so it also runs in Node.
 
-import { bbox, decode, movesAt, N } from '../core/index.ts';
+import { bbox, decode, describe, movesAt, N } from '../core/index.ts';
 import type { Box, CellPaint, Direction, Move, Paint, Puzzle, Quarter, State } from '../core/index.ts';
 
 export interface Appearance {
@@ -154,4 +154,18 @@ export function sheetSvg(faces: readonly CellPaint[], side: 0 | 1, appearance: A
 
 export function stepSvg(m: State, faces: readonly CellPaint[], f: Move | null, appearance: Appearance, view: 'top' | 'bottom' = 'top', singleSided = false): string {
   return toSvg(stepScene(m, faces, f, appearance, view, undefined, undefined, undefined, singleSided));
+}
+
+/** The live solution and the static tutorial must show the same steps. */
+export function solutionHtml(p: Puzzle, appearance: Appearance, language: Language): string {
+  const text = messages[language];
+  const items = p.folds.map((f, i) => {
+    const nb = bbox(p.states[i + 1]!);
+    return `<li><span class="n">${text.step} ${i + 1} · ${f.box.w}×${f.box.h} → ${nb.w}×${nb.h}${f.kind === 'full' ? '' : text[f.kind]}</span>${stepSvg(p.states[i]!, p.faces, f, appearance, 'top', p.singleSided)}<p>${describe(f, language)}</p></li>`;
+  });
+  const last = p.states[p.states.length - 1]!;
+  items.push(`<li class="final"><span class="n">${text.complete}</span><div class="final-pair">` +
+    `<div>${stepSvg(last, p.faces, null, appearance, 'top', p.singleSided)}${text.top}: ${p.topColor === 'B' ? text.dark : text.light}</div>` +
+    `<div>${stepSvg(last, p.faces, null, appearance, 'bottom', p.singleSided)}${text.bottom}: ${p.topColor === 'B' ? text.light : text.dark}</div></div></li>`);
+  return items.join('');
 }

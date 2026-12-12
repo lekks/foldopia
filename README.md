@@ -49,9 +49,11 @@ and allowed domain in Formspree. To preview the layout with a placeholder ID, ru
 `SITE_DOMAIN=foldopia.projlet.com FEEDBACK_FORM_ID=example make dev`.
 
 GitHub Pages sets `SITE_DOMAIN=foldopia.projlet.com` at build time. This produces
-English at `/`, Russian at `/ru/`, and discovery files at `/robots.txt` and
-`/sitemap.xml`. Each public page links to the other language. The previous
-English URL `/en/` redirects to `/`. To preview that build, run
+the generator at `/` and `/ru/`, illustrated rules at `/rules/` and `/ru/rules/`,
+and discovery files at `/robots.txt` and `/sitemap.xml`. The tutorial uses the
+same WASM generator and solution diagrams as the app. Each public page links
+to its translation. The previous English URL `/en/` redirects to `/`.
+To preview that build, run
 `SITE_DOMAIN=foldopia.projlet.com make dev`.
 
 | command | what it does |
