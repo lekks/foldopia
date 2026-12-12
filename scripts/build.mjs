@@ -84,7 +84,7 @@ const workerSource = {
         contents: `export default ${JSON.stringify(out.outputFiles[0].text)};`,
         loader: 'js',
         watchFiles: [
-          manifest, generatorSource, ...pageFiles,
+          manifest, generatorSource, join(root, 'src/core/wasm/catalogue.h'), ...pageFiles,
           ...(siteDomain ? [join(src, 'guide.ts'), join(src, 'share.png')] : []),
           ...(publishVerificationFiles ? verificationFiles.map(file => join(src, file)) : []),
           ...Object.keys(out.metafile.inputs).map(f => resolve(root, f)),

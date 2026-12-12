@@ -288,7 +288,10 @@ bool valid(const State &m) {
             seen.add(f);
             ++total;
             Point flat = centroid(f);
-            Point p = m.transform[f].apply(flat.x, flat.y);
+            const auto &t = m.transform[f];
+            if (t.a*t.a + t.b*t.b != 1 || t.c*t.c + t.d*t.d != 1 ||
+                m.up[f] > 1 || t.a*t.d - t.b*t.c != 1 - 2*m.up[f] || t.tx % S || t.ty % S) return false;
+            Point p = t.apply(flat.x, flat.y);
             if (p.x != m.positions[i].x || p.y != m.positions[i].y) return false;
             where[f] = i;
             height[f] = h;
@@ -377,7 +380,7 @@ bool propose(Rng &rng, const State &m, Line t, Kind kind, Move &out) {
     return true;
 }
 
-bool find_tuck(Rng &rng, const State &m, Line first, State &scratch, Move &out) {
+bool find_tuck(Rng &rng, const State &m, Line first, State &scratch, Move &out, bool sample) {
     Crease combos[2 * MaxLines * 4];
     int size = 0;
     for (int i = 0; i < 2; ++i) {
@@ -391,6 +394,8 @@ bool find_tuck(Rng &rng, const State &m, Line first, State &scratch, Move &out) 
         }
     }
     rng.shuffle(combos, size);
+    // Limit expensive pocket trials so more distinct fold sequences get a chance.
+    if (sample) size = min(size, 8);
     Box box = m.bounds();
     Mask parts[Facets];
     for (int i = 0; i < size; ++i) {
@@ -448,28 +453,73 @@ bool uses_front(const State &m) {
 }
 
 struct Search {
-    // Three reusable buffers: immutable flat sheet and alternating fold states.
-    State flat, scratch[2];
+    // Flat sheet, alternating fold states and a separate final trial state.
+    State flat, scratch[3];
     Move folds[MaxFolds];
     const State *last;
     int count;
+
+    // After the required techniques, aim the last one or two full folds at
+    // the target edges. This avoids repeating a rare tuck for a missed crease.
+    bool finish(Rng &rng, const State &m, int steps, int lo, int hi) {
+        Box b = m.bounds();
+        int axes = (b.width() > T) + (b.height() > T);
+        if (!axes || steps + axes > hi || steps + axes < lo) return false;
+        Crease options[8];
+        int n = 0;
+        for (int axis = 0; axis < 2; ++axis) {
+            Line t = Line(axis);
+            int size = t == Vertical ? b.width() : b.height();
+            int start = t == Vertical ? b.x0 : b.y0;
+            if (size == T) continue;
+            if (size > 2*T) return false;
+            for (int side = -1; side <= 1; side += 2) {
+                if (size == 2*T && side < 0) continue;
+                int c = start + (side > 0 ? T : size - T);
+                options[n++] = {t, c, side, true};
+                options[n++] = {t, c, side, false};
+            }
+        }
+        rng.shuffle(options, n);
+        for (int i = 0; i < n; ++i) {
+            Move move{Full, options[i], b, {}, false, 0};
+            State &next = scratch[axes == 2 ? steps % 2 : 2];
+            apply(m, move, next);
+            if (next.size < T*T*4) continue;
+            folds[steps] = move;
+            if (axes > 1) {
+                if (finish(rng, next, steps + 1, lo, hi)) return true;
+            } else if (next.size == T*T*4 && uses_front(next)) {
+                count = steps + 1;
+                last = &next;
+                return true;
+            }
+        }
+        return false;
+    }
 
     bool attempt(Rng &rng, int lo, int hi, int diag, int tech, bool single) {
         const State *m = &flat;
         int diagonals = 0, steps = 0;
         bool tucked = false, flapped = false;
+        // Leave room for the targeted finish. Give a pocket two folds to form.
+        const bool aim = single && lo >= 6;
+        const int diagonalDeadline = aim ? lo - 2 : hi;
         // A rejected flap leaves steps unchanged. Bound proposals separately.
         for (int proposals = 0; steps < hi && proposals < 3 * hi; ++proposals) {
             State &next = scratch[steps % 2];
             int left = diag - diagonals;
-            bool wantDiag = left > 0 && (left >= hi - steps || rng.next() < 0.45);
+            if (single && (tucked || (tech == 1 && flapped)) && !left && lo - steps <= 2) {
+                if (finish(rng, *m, steps, lo, hi)) return true;
+            }
+            bool wantDiag = left > 0 && (left >= diagonalDeadline - steps || rng.next() < 0.45);
             Line first = wantDiag ? Descending : Vertical;
             Line t = Line(first + rng.index(2));
             double roll = rng.next();
-            Kind kind = tech >= 2 && !tucked && steps > 0 && roll < 0.35 ? Tuck
+            Kind kind = tech >= 2 && !tucked && steps > (aim ? 1 : 0) && roll < 0.35 ? Tuck
                 : tech >= 1 && roll < 0.6 ? Flap : Full;
             Move move;
-            bool found = kind == Tuck ? find_tuck(rng, *m, first, next, move) : propose(rng, *m, t, kind, move);
+            bool found = kind == Tuck ? find_tuck(rng, *m, first, next, move, aim) : propose(rng, *m, t, kind, move);
             if (!found && kind != Full) found = propose(rng, *m, t, Full, move);
             if (!found) return false;
             // find_tuck already applied and validated its returned move in next.
@@ -493,6 +543,8 @@ struct Search {
         return false;
     }
 };
+
+#include "catalogue.h"
 
 int paint_offset(int facet, int face) { return (facet / 4 * 2 + face) * 4 + facet % 4; }
 
@@ -527,9 +579,8 @@ struct Output {
     }
 };
 
-bool serialize(Search &search, Rng &rng, double decoy, int diag, bool single) {
+bool serialize(Search &search, Rng &rng, double decoy, int diag, bool single, int top) {
     const State &m = *search.last;
-    int top = rng.next() < 0.5 ? Dark : Light;
     int bottom = top == Dark ? Light : Dark;
     uint8_t paint[Facets * 2]{};
     for (int i = 0; i < m.size; ++i) {
@@ -604,11 +655,17 @@ const int32_t *generate_puzzle(int seed, int lo, int hi, double decoy, int diag,
     Rng rng{uint32_t(seed) * 7919u + 17u + uint32_t(diag) * 104729u + uint32_t(tech) * 1299709u};
     Search search;
     init(search.flat);
+    if (lo == 4 && hi == 5 && !diag && !tech && !decoy) {
+        if (seed < 1 || seed > (single ? catalogue::SingleCount : catalogue::DuplexCount)) return nullptr;
+        bool dark = catalogue::select(search, seed, single);
+        return serialize(search, rng, 0, 0, single, dark ? Dark : Light) ? result : nullptr;
+    }
     for (int attempt = 0; attempt < 18000; ++attempt) {
         if (search.attempt(rng, lo, hi, diag, tech, single != 0)) {
             // Invalid candidates must not consume paint draws or stop the search for this seed.
             Rng paintRng = rng;
-            if (serialize(search, paintRng, decoy, diag, single != 0)) return result;
+            int top = paintRng.next() < 0.5 ? Dark : Light;
+            if (serialize(search, paintRng, decoy, diag, single != 0, top)) return result;
         }
     }
     return nullptr;

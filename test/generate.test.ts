@@ -1,6 +1,9 @@
+import type { Move, TuckMove } from '../src/core/types.ts';
+import { movesAt } from '../src/core/fold.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyFold, initState } from '../src/core/index.ts';
+import { printKeys, Worksheet } from '../src/core/print-key.ts';
 import { verify } from '../src/core/verify.ts';
 import { canonical, caseName, sampleCases } from './helpers.ts';
 import { generate } from './wasm-generator.ts';
@@ -74,8 +77,8 @@ test('easy and medium produce distinct sheets for the single-sided diagonal puzz
 
 test('retry seeds do not reuse other public puzzle codes', () => {
   for (const seed of [7, 19]) {
-    const a = generate(seed, 'mid', 0, 0, 0, true);
-    const b = generate(seed + 104729, 'mid', 0, 0, 0, true);
+    const a = generate(seed, 'mid', 0.05, 0, 0, true);
+    const b = generate(seed + 104729, 'mid', 0.05, 0, 0, true);
     assert.ok(a && b && verify(a) && verify(b));
     assert.notDeepEqual(a.faces, b.faces);
   }
@@ -93,4 +96,84 @@ test('verification rejects an extra fold outside the sheet', () => {
   assert.ok(p && verify(p));
   const noop = { ...p.folds[0]!, c: 99, side: 1 as const };
   assert.equal(verify({ ...p, folds: [noop, ...p.folds] }), false);
+  for (const bad of [{ side: 0 }, { t: 'x' }, { dir: 'sideways' }, { kind: 'flap' }]) {
+    const move = { ...p.folds[0], ...bad } as Move;
+    assert.equal(verify({ ...p, folds: [move, ...p.folds] }), false);
+  }
+});
+
+test('decoy blocks have distinct designs and answers even with out-of-order requests', () => {
+  for (const level of ['easy', 'mid'] as const) {
+    const decoy = 0.05;
+    const direct = generate(88, level, decoy, 0, 0, true);
+    assert.ok(direct);
+    const prints = new Set<string>();
+    let worksheet = new Worksheet();
+    const paths = new Set<string>();
+    for (let seed = 1; seed <= 100; seed++) {
+      const p = generate(seed, level, decoy, 0, 0, true);
+      assert.ok(p && verify(p));
+      assert.equal(p.seed, seed);
+      prints.add(JSON.stringify(p.faces));
+      assert.ok(p.decoys > 0);
+      assert.ok(worksheet.accept(p));
+      paths.add(JSON.stringify(p.folds.map(f => [f.t, f.c, f.dir, f.side])));
+      if (seed % 50 === 0) {
+        assert.equal(paths.size, 50);
+        paths.clear();
+        worksheet = new Worksheet();
+      }
+    }
+    assert.equal(prints.size, 100);
+    assert.ok(generate(101, level, decoy, 0, 0, true));
+    assert.deepEqual(generate(88, level, decoy, 0, 0, true), direct);
+  }
+});
+
+test('a full fold cannot masquerade as a flap or a tuck without a pocket', () => {
+  const p = generate(31, 'easy', 0, 0, 0, true);
+  assert.ok(p && verify(p));
+  const [first, ...rest] = p.folds;
+  assert.ok(first?.kind === 'full');
+  const flap = new Set<number>();
+  for (const pos of initState().values()) if (movesAt(first, pos)) flap.add(pos.stack[0]!.f);
+  assert.equal(verify({ ...p, folds: [{ ...first, kind: 'flap', flap, partial: true }, ...rest] }), false);
+  for (const depth of [0, 0.5, 1, 100]) {
+    const fake: TuckMove = { ...first, kind: 'tuck', partial: false, flap, depth };
+    assert.equal(verify({ ...p, folds: [fake, ...rest] }), false);
+  }
+});
+
+test('print keys rotate and reflect quarter colours on both sides', () => {
+  const p = generate(1, 'mid', 0.15, 1, 0);
+  assert.ok(p);
+  const original = printKeys(p);
+  const rotated = structuredClone(p);
+  const reflected = structuredClone(p);
+  for (const [i, cell] of p.faces.entries()) {
+    const x = i % 8, y = Math.floor(i / 8);
+    for (const side of [0, 1] as const) {
+      const { n, e, s, w } = cell[side];
+      rotated.faces[x * 8 + 7 - y]![side] = { n: w, e: n, s: e, w: s };
+      reflected.faces[y * 8 + 7 - x]![side] = { n, e: w, s, w: e };
+    }
+  }
+  assert.notEqual(printKeys(rotated).exact, original.exact);
+  assert.equal(printKeys(rotated).rotation, original.rotation);
+  assert.notEqual(printKeys(reflected).rotation, original.rotation);
+  assert.equal(printKeys(reflected).reflection, original.reflection);
+  const back = reflected.faces[0]![1];
+  back.n = back.n === 'B' ? 'W' : 'B';
+  assert.notEqual(printKeys(reflected).reflection, original.reflection);
+});
+
+test('worksheets reject reused answers and reserve keys only for accepted puzzles', () => {
+  const a = generate(1, 'easy', 0, 0, 0, true);
+  const b = generate(2, 'easy', 0, 0, 0, true);
+  assert.ok(a && b);
+  const worksheet = new Worksheet();
+  assert.ok(worksheet.accept(a));
+  assert.equal(worksheet.accept({ ...a, faces: b.faces }), false);
+  assert.equal(worksheet.accept({ ...b, faces: a.faces }), false);
+  assert.ok(worksheet.accept(b));
 });

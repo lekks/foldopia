@@ -1,3 +1,5 @@
+import { easySingle, easyDuplex } from './easy.ts';
+import { printKeys, solutionKey } from './print-key.ts';
 import { refineSolution } from './short-solution.ts';
 // WASM generates a candidate. Search for shortcuts on the finished print.
 import { NB, QS } from './geometry.ts';
@@ -5,6 +7,38 @@ import type { Affine, CellPaint, Level, Move, Paint, Puzzle, Side, Solid, State,
 
 import { foldRange } from './difficulty.ts';
 export const maxSeed = 999999;
+// Counts are checked when the kernel builds its index and in catalogue tests.
+export const mediumSingle = 983, mediumDuplex = 22064;
+
+// Each half of a block excludes rotations and reflections. Exact repeats
+// are excluded across both halves, including when a code is opened directly.
+const blockSize = 100;
+class PrintBlock {
+  readonly id: string;
+  readonly retries = new Map<number, number>();
+  private readonly exact = new Set<string>();
+  private readonly groups = Array.from({ length: 2 }, () => ({
+    designs: new Set<string>(), solutions: new Set<string>(),
+  }));
+
+  constructor(id: string) { this.id = id; }
+
+  candidate(seed: number, faces: CellPaint[], retry: number) {
+    const group = this.groups[Math.floor((seed - 1) % blockSize / 50)]!;
+    const keys = printKeys({ faces });
+    if (this.exact.has(keys.exact) || group.designs.has(keys.reflection)) return null;
+    return (p: Puzzle) => {
+      const solution = solutionKey(p);
+      if (group.solutions.has(solution)) return false;
+      group.solutions.add(solution);
+      this.retries.set(seed, retry);
+      this.exact.add(keys.exact);
+      group.designs.add(keys.reflection);
+      return true;
+    };
+  }
+}
+
 const LINES = ['v', 'h', 'd', 'a'] as const;
 const PAINT = ['N', 'B', 'W'] as const satisfies readonly Paint[];
 
@@ -23,26 +57,36 @@ export function createGenerator(module: WebAssembly.Module) {
       kernel.set_neighbor(facet, edge, neighbor, x, y);
     }
   });
-  return (seed: number, level: Level = 'mid', decoy = 0, diag = 0, tech: Tech = 0, singleSided = false): Puzzle | null => {
+  function generate(seed: number, level: Level, decoy: number, diag: number, tech: Tech,
+                    singleSided: boolean, block?: PrintBlock): Puzzle | null {
     if (!Number.isInteger(seed) || seed < 1 || seed > maxSeed ||
         !Number.isInteger(diag) || diag < 0 || diag > 3 ||
         !Number.isInteger(tech) || tech < 0 || tech > 2 ||
         !Number.isFinite(decoy) || decoy < 0 || decoy > 0.5) return null;
     const [lo, hi] = foldRange(level, diag, tech, singleSided);
-    for (let retry = 0; retry < 32; retry++) {
+    const assigned = block?.retries.get(seed);
+    // D and single-sided tucks often admit a simpler move on the same crease.
+    const extraAttempts = block || (level === 'mid' && diag === 1 && tech === 1) || (singleSided && tech === 2);
+    const attempts = extraAttempts ? 128 : 32;
+    const end = assigned === undefined ? attempts : assigned + 1;
+    for (let retry = assigned ?? 0; retry < end; retry++) {
       // Each retry gets a disjoint range, outside the public puzzle numbers.
       const ptr = kernel.generate_puzzle(seed + retry * (maxSeed + 1), lo, hi, decoy, diag, tech, +singleSided);
       if (!ptr) {
-        if (level === 'hard' || diag > 0) continue;
+        if (block || level === 'hard' || diag > 0) continue;
         return null;
       }
       const data = new Int32Array(kernel.memory.buffer, ptr);
       let offset = 0;
       const take = () => data[offset++]!;
       const foldCount = take(), topColor = PAINT[take()] as Solid, decoys = take(), stars = take();
+      // A positive decoy setting must add variety beyond the finite A/B catalogues.
+      if (block && !decoys) continue;
       const faces: CellPaint[] = [];
       const face = () => ({ n: PAINT[take()]!, e: PAINT[take()]!, s: PAINT[take()]!, w: PAINT[take()]! });
       for (let i = 0; i < NB.length / 4; i++) faces.push([face(), face()]);
+      const reserve = assigned === undefined ? block?.candidate(seed, faces, retry) : undefined;
+      if (reserve === null) continue;
       const folds: Move[] = [];
       for (let i = 0; i < foldCount; i++) {
         const kind = take(), t = LINES[take()]!, c = take(), side = take() as Side;
@@ -78,8 +122,37 @@ export function createGenerator(module: WebAssembly.Module) {
       const accepted = refineSolution({
         seed, level, decoy, diag, tech, ...(singleSided ? { singleSided } : {}), folds, states, faces, topColor, decoys, stars,
       });
-      if (accepted) return accepted;
+      if (accepted) {
+        if (reserve && !reserve(accepted)) continue;
+        return accepted;
+      }
     }
     return null;
+  }
+
+  // Allocate A/B decoy codes in a fixed order even when opened by a direct link.
+  // Cache only the current block's print keys and retry indices.
+  let block: PrintBlock | undefined;
+  return (seed: number, level: Level = 'mid', decoy = 0, diag = 0, tech: Tech = 0, singleSided = false): Puzzle | null => {
+    if (level === 'hard' || diag !== 0 || tech !== 0 || !Number.isInteger(seed) || seed < 1 || seed > maxSeed) {
+      return generate(seed, level, decoy, diag, tech, singleSided);
+    }
+    if (level === 'mid' && decoy === 0) {
+      if (seed > (singleSided ? mediumSingle : mediumDuplex)) return null;
+      return generate(seed, level, decoy, diag, tech, singleSided);
+    }
+    if (level === 'easy' && decoy === 0) {
+      const source = (singleSided ? easySingle : easyDuplex)[seed - 1];
+      if (!source) return null;
+      const puzzle = generate(source, level, decoy, diag, tech, singleSided);
+      return puzzle && { ...puzzle, seed };
+    }
+    const start = Math.floor((seed - 1) / blockSize) * blockSize + 1;
+    const id = [start, level, decoy, singleSided].join('/');
+    if (block?.id !== id) block = new PrintBlock(id);
+    for (let n = start; n < seed; n++) {
+      if (!block.retries.has(n)) generate(n, level, decoy, diag, tech, singleSided, block);
+    }
+    return generate(seed, level, decoy, diag, tech, singleSided, block);
   };
 }

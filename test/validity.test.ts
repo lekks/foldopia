@@ -67,3 +67,16 @@ test('folding a single triangle away from its neighbours tears the sheet', () =>
     box: bbox(m), flap: new Set([0]), partial: true });
   assert.equal(isValid(torn), false);
 });
+
+test('the face orientation and lookup key must agree with the transformation', () => {
+  const m = initState();
+  const [key, position] = m.entries().next().value!;
+  const layer = position.stack[0]!;
+  layer.up = 1;
+  assert.equal(isValid(m), false);
+  layer.up = 0;
+  assert.ok(isValid(m));
+  m.delete(key);
+  m.set('wrong', position);
+  assert.equal(isValid(m), false);
+});

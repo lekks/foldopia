@@ -1,5 +1,6 @@
 // Build-time entry for the hosted pages. The guide works without a worker or browser JavaScript.
 import type { Language } from '../core/language.ts';
+import { exampleSeed } from '../core/easy.ts';
 import { createGenerator } from '../core/wasm.ts';
 import { profiles, puzzleCode } from './profiles.ts';
 import { DEFAULT_INK, sheetScene, solutionHtml, toSvg } from './render.ts';
@@ -38,7 +39,7 @@ const copy = {
 
 export function buildExample(module: WebAssembly.Module) {
   const { level, diag, tech } = profiles.A;
-  const puzzle = createGenerator(module)(31, level, 0, diag, tech, true);
+  const puzzle = createGenerator(module)(exampleSeed, level, 0, diag, tech, true);
   if (!puzzle) throw new Error('Cannot generate the tutorial puzzle');
   const code = puzzleCode(puzzle);
   const appearance = { ...DEFAULT_INK, sheet: '#d9d23a' };

@@ -111,3 +111,27 @@ test('batch PDF fills rows in two columns and solutions use a separate PDF', asy
   const letter = batchPdf(puzzles, color, { paper: 'letter', cell: 8 }, stub);
   assert.deepEqual(letter.pages.map(page => ids(page.ops)), [['C-101-15', 'C-102-15', 'C-103-15', 'C-104-15'], ['C-105-15', 'C-106-15', 'C-107-15']]);
 });
+
+test('relief shading follows the printed quarter through folds and the back view', () => {
+  const p = generate(1, 'mid', 0, 1, 1);
+  assert.ok(p);
+  const relief = { ...appearance, texture: 'relief' as const };
+  for (const state of p.states) for (const view of ['top', 'bottom'] as const) {
+    const scene = stepScene(state, p.faces, null, relief, view);
+    let i = 0;
+    for (const { stack } of state.values()) {
+      const layer = view === 'top' ? stack.at(-1)! : stack[0]!;
+      const side = view === 'top' ? layer.up : layer.up ? 0 : 1;
+      const x = layer.id % N;
+      const printed = side && layer.q === 'e' ? 'w' : side && layer.q === 'w' ? 'e' : layer.q;
+      const ink = sheetInk(p.faces, side, side ? N - 1 - x : x, Math.floor(layer.id / N), printed, relief);
+      assert.equal(scene.polys[i++]!.fill, ink);
+    }
+  }
+  const state = p.states[0]!;
+  const crease = { ...p.folds[0]!, t: 'v' as const, c: 2 };
+  const top = stepScene(state, p.faces, crease, relief);
+  const bottom = stepScene(state, p.faces, crease, relief, 'bottom');
+  assert.equal(bottom.fold!.x1, top.w - top.fold!.x1);
+  assert.notEqual(bottom.fold!.dir, top.fold!.dir);
+});

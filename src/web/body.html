@@ -23,7 +23,7 @@
     <div class="controls batch-actions">
       <div class="field">
         <label for="batchCount"><span data-i18n="batchCount">Количество заданий</span></label>
-        <input id="batchCount" type="number" min="1" max="50" value="6">
+        <input id="batchCount" type="number" min="1" max="33" value="6">
       </div>
       <div class="field">
         <label for="batchCell"><span data-i18n="batchCell">Размер клетки</span></label>
@@ -39,7 +39,12 @@
         <button id="batchPdf" type="button"><span data-i18n="downloadBatch">Скачать лист (PDF)</span></button>
         <button id="batchAnswers" class="ghost" type="button"><span data-i18n="openAnswers">Открыть решения в новой вкладке</span></button>
       </div>
-      <p class="note"><span data-i18n="batchNote">Сложность и начальный номер берутся из настроек ниже. Лист всегда односторонний.</span></p>
+      <p class="note"><span data-i18n="batchNote">Сложность и начальный номер берутся из настроек ниже. Лист всегда односторонний. Повороты и зеркальные копии считаются повторами и пропускаются.</span></p>
+      <p class="note" id="catalogueNote" hidden></p>
+      <div id="easyOptions" hidden>
+        <span class="note" data-i18n="easyNote">На уровне A без ложных клеток доступно 33 задания для листа. После A-33 лист продолжается с A-1. Для двусторонних номеров %A выше 33 лист начинается с A-1. С ложными клетками можно собрать до 50 заданий.</span>
+        <button id="addDecoys" class="ghost" type="button" data-i18n="addDecoys">Включить 5 % ложных клеток</button>
+      </div>
       <p class="toast" id="batchMsg" role="status" hidden></p>
       <details class="batch-preview" id="batchDetails" hidden>
         <summary><span data-i18n="previewBatch">Предпросмотр листа</span></summary>
@@ -52,7 +57,7 @@
   <section class="controls" data-i18n-aria-label="settings" aria-label="Параметры">
     <div class="field">
       <label for="seed"><span data-i18n="puzzleCode">Код задания</span></label>
-      <input id="seed" type="text" value="A-101" placeholder="A-101" maxlength="16" autocomplete="off" spellcheck="false">
+      <input id="seed" type="text" value="A-1" placeholder="A-1" maxlength="16" autocomplete="off" spellcheck="false">
     </div>
     <div class="field">
       <label for="profile"><span data-i18n="difficulty">Сложность</span></label>
@@ -94,7 +99,7 @@
     </figure>
   </section>
 
-  <div class="meta" id="meta"></div>
+  <div class="meta" id="meta" role="status"></div>
 
   <section class="controls" data-i18n-aria-label="appearance" aria-label="Оформление задания">
     <div class="field">

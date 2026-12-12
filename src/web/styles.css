@@ -112,6 +112,7 @@ figcaption b { color: var(--ink); font-weight: 600; }
 .final-pair div { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
 .final-pair svg { width: 120px; }
 .print-section { display: grid; gap: 12px; }
+#easyOptions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .batch-downloads { display: contents; }
 .batch-preview a { display: inline-block; margin-top: 8px; color: var(--ink); }
 .batch-actions > :is(.note, .toast, .batch-preview) { flex: 0 0 100%; }

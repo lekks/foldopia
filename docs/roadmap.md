@@ -99,9 +99,9 @@ leave a printed answer key dependent on a later build.
 
 | # | Current coverage | Next step |
 |---|------------------|-----------|
-| 2.1 | A and B have an exhaustive search over full grid-line folds. C–H have partial shortcut checks. | Extend search to alternate diagonals, flaps and tucks. Distinguish a proven minimum from a search that ran out of time. |
+| 2.1 | A and B have an exhaustive search over full grid-line folds. C and D check one full diagonal at any position. D rejects equally short full-fold answers. E–H check alternative finishes, omissions and simpler moves. | Extend search to additional prefixes, multiple diagonals, flaps and tucks. Distinguish a proven minimum from a search that ran out of time. |
 | 2.2 | A shorter answer replaces the original when it fits. A shortcut that violates the profile triggers a retry. | Measure how many accepted puzzles still allow a simpler solution in independent checks. |
-| 2.3 | Retry ranges are disjoint. Different inputs can still produce identical sheets. | Detect repeated stack states within a solution and duplicate prints in a worksheet. Track exact duplicates separately from rotations and reflections. |
+| 2.3 | Without decoys A has 33 single-sided and 103 duplex designs. B has 983 and 22,064. C–H generate on demand from numbers 1–999999. Worksheets exclude rotated and reflected prints and repeated answers. | Measure variety across multiple worksheets and related designs under colour inversion. |
 | 2.4 | The model treats paper as having zero thickness. | Measure stack and flap thickness on real printouts before setting limits. |
 | 2.5 | Star weights are estimates based on the displayed answer and decoy setting. | Calibrate using original Foldopia puzzles, solve times, hints and failures by profile. |
 | 2.6 | Automated checks cover folded states. | As an initial trial, print about 20 sheets per tier. Record paper type, blocked moves, unclear steps and whether each player finished. |

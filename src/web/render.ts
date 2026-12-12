@@ -112,12 +112,16 @@ export function stepScene(m: State, faces: readonly CellPaint[], f: Move | null,
     const side = view === 'top' ? e.up : e.up === 0 ? 1 : 0;
     let px = d.cx - b.x0;
     if (view !== 'top') { px = b.w - 1 - px; q = MIRQ[q]; }
-    const fill = singleSided && side === 1 ? '#ffffff' : inkOf(faces[e.id]![side][e.q], appearance, e.id, q);
+    // Relief shading is printed on the original quarter and moves with it.
+    const printed = side === 0 ? e.q : MIRQ[e.q];
+    const fill = singleSided && side === 1 ? '#ffffff' : inkOf(faces[e.id]![side][e.q], appearance, e.id, printed);
     sc.polys.push(quarterPoly(pad + px * (cs + gap), pad + (d.cy - b.y0) * (cs + gap), cs, q, fill, !!f && movesAt(f, p)));
   }
   if (f) {
     const [x1, y1, x2, y2] = foldEnds(f, b);
-    sc.fold = { x1: ux(x1), y1: uy(y1), x2: ux(x2), y2: uy(y2), dir: f.dir };
+    const x = (u: number) => view === 'top' ? ux(u) : sc.w - ux(u);
+    const dir = view === 'top' ? f.dir : f.dir === 'over' ? 'under' : 'over';
+    sc.fold = { x1: x(x1), y1: uy(y1), x2: x(x2), y2: uy(y2), dir };
   }
   return sc;
 }

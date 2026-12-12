@@ -1,29 +1,31 @@
+import { easySingle, easyDuplex } from '../core/easy.ts';
+import { maxSeed, mediumSingle, mediumDuplex } from '../core/wasm.ts';
 import type { Language } from '../core/language.ts';
 import { messages } from './i18n.ts';
-import { foldRange } from '../core/difficulty.ts';
-import type { Level, Puzzle, Tech } from '../core/types.ts';
+import { foldRange, profileFor, profiles, type Profile } from '../core/difficulty.ts';
+import type { Puzzle } from '../core/types.ts';
 
-export const profiles = {
-  A: { level: 'easy', diag: 0, tech: 0 },
-  B: { level: 'mid', diag: 0, tech: 0 },
-  C: { level: 'mid', diag: 1, tech: 0 },
-  D: { level: 'mid', diag: 1, tech: 1 },
-  E: { level: 'hard', diag: 2, tech: 1 },
-  F: { level: 'hard', diag: 2, tech: 2 },
-  G: { level: 'hard', diag: 3, tech: 1 },
-  H: { level: 'hard', diag: 3, tech: 2 },
-} as const satisfies Record<string, { level: Level; diag: number; tech: Tech }>;
-
-export type Profile = keyof typeof profiles;
-export const profileIds = Object.keys(profiles) as Profile[];
+export { profiles, profileIds, type Profile } from '../core/difficulty.ts';
 export const defaultProfile: Profile = 'A';
-export { maxSeed } from '../core/wasm.ts';
+export { maxSeed };
 
 export interface PuzzleCode {
   profile: Profile;
   seed: number;
   decoyPercent: number;
   doubleSided?: boolean;
+}
+
+export function codeLimit({ profile, decoyPercent, doubleSided }: PuzzleCode): number {
+  if (decoyPercent) return maxSeed;
+  if (profile === 'A') return doubleSided ? easyDuplex.length : easySingle.length;
+  if (profile === 'B') return doubleSided ? mediumDuplex : mediumSingle;
+  return maxSeed;
+}
+
+// Worksheets are always single-sided, even when viewing a duplex puzzle.
+export function worksheetLimit(code: PuzzleCode): number {
+  return Math.min(50, codeLimit({ ...code, doubleSided: false }));
 }
 
 export function formatCode({ profile, seed, decoyPercent, doubleSided }: PuzzleCode): string {
@@ -39,10 +41,7 @@ export function parseCode(value: string): PuzzleCode | null {
 }
 
 export function puzzleCode(p: Puzzle): string {
-  const profile = profileIds.find(id => {
-    const { level, diag, tech } = profiles[id];
-    return p.level === level && p.diag === diag && p.tech === tech;
-  });
+  const profile = profileFor(p.level, p.diag, p.tech);
   const percent = p.decoy * 100;
   const decoyPercent = Math.round(percent);
   return profile && Math.abs(percent - decoyPercent) < 1e-8 && decoyPercent >= 0 && decoyPercent <= 50 && decoyPercent % 5 === 0

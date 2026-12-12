@@ -9,7 +9,20 @@ the page itself, under «Как распечатать, чтобы сторон�
 Save each print together with its answer key. A future generator may produce
 a different puzzle for the same code. For a single-sided puzzle the optional
 solution follows the front page directly. A worksheet contains up to 50
-single-sided puzzles and has a separate answers PDF.
+single-sided puzzles and has a separate answers PDF. Rotations and mirror
+images count as repeats. A without decoys has 33 unique worksheet puzzles.
+Without decoys, A and B restart at 1 after A-33 and B-983 respectively. A duplex
+number beyond those limits starts the worksheet at 1. Enable decoys to print
+up to 50 A puzzles. Worksheets also exclude answers using the same two sets
+of exposed paper faces, even if the colours or decoys differ.
+For C–H the generator accepts numbers 1–999999 and skips repeats as
+it builds the worksheet. Each worksheet starts with an empty history.
+
+The worksheet transitions from empty to generating and then ready once
+the requested count is reached. Cancellation returns it to empty. Changing
+a setting that affects the worksheet stops generation or clears the preview
+and marks the worksheet stale. Changing the page language saves accepted
+sheets and the next number, then resumes only if the settings still match.
 
 For a double-sided puzzle the pages are arranged as follows.
 

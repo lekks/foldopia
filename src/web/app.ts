@@ -1,9 +1,10 @@
 import type { Language } from '../core/language.ts';
 import { formatNumber, messages, preferredLanguage, translatePage } from './i18n.ts';
-import { defaultProfile, formatCode, maxSeed, parseCode, profileIds, profileLabel, profiles, puzzleCode } from './profiles.ts';
+import { codeLimit, worksheetLimit, defaultProfile, formatCode, maxSeed, parseCode, profileIds, profileLabel, profiles, puzzleCode } from './profiles.ts';
 import type { Profile, PuzzleCode } from './profiles.ts';
 // The generator page: reads the controls, generates in a worker, draws the sheet and the solution.
 
+import { Worksheet } from '../core/print-key.ts';
 import { applyFold, describe, initState, isDiagonal, N } from '../core/index.ts';
 import type { FlapMove, FullMove, MoveKind, Puzzle, TuckMove } from '../core/index.ts';
 import { canvasLabeler } from './labels.ts';
@@ -41,7 +42,7 @@ let language = preferredLanguage(pageLanguage ?? load(LANGUAGE_KEY), navigator.l
 
 type GenerationError = 'workerStart' | 'workerGenerate' | 'noPuzzle';
 type GenerationState =
-  | { kind: 'idle' }
+  | { kind: 'idle' | 'editing' | 'invalid' }
   | { kind: 'pending'; code: PuzzleCode }
   | { kind: 'ready'; puzzle: Puzzle }
   | { kind: 'failed'; code: PuzzleCode; error: GenerationError };
@@ -110,6 +111,12 @@ if (feedbackForm) {
 function renderGenerationStatus(): void {
   const text = messages[language];
   const state = gen.state;
+  if (state.kind === 'invalid' || state.kind === 'editing') {
+    const message = state.kind === 'invalid' ? codeError(input('seed').value) : '';
+    input('seed').setCustomValidity(message);
+    $('meta').textContent = message;
+    return;
+  }
   $('meta').textContent = state.kind !== 'failed' ? text.generating
     : state.error === 'workerGenerate' ? text.workerGenerate(formatCode(state.code))
     : text[state.error];
@@ -130,7 +137,6 @@ function applyLanguage(): void {
     button.setAttribute('aria-label', text[name]);
     button.title = text[name];
   }
-  if (input('seed').validity.customError) input('seed').setCustomValidity(text.invalidCode);
   renderSolutionToggle();
   if (gen.state.kind === 'ready') show();
   else renderGenerationStatus();
@@ -172,26 +178,58 @@ function initInk(): void {
 }
 
 
-const defaultCode: PuzzleCode = { profile: defaultProfile, seed: 101, decoyPercent: 0 };
+const defaultCode: PuzzleCode = { profile: defaultProfile, seed: 1, decoyPercent: 0 };
 // Older saved settings and #n links predate profile A as the default.
 const legacyDefaultProfile: Profile = 'D';
+
+function looksLikeCode(hash: string): boolean {
+  return /^%?[A-H]-/i.test(hash);
+}
 
 function settings(): PuzzleCode {
   return parseCode(input('seed').value) ?? defaultCode;
 }
 
+function codeError(value: string): string {
+  const code = parseCode(value);
+  if (!code) return messages[language].invalidCode;
+  const limit = codeLimit(code);
+  return code.seed <= limit ? '' : messages[language].catalogueLimit(code.profile, limit);
+}
+
+// An edit invalidates the displayed result immediately. A late worker reply
+// must never make that result downloadable again.
+function clearSelection(kind: 'editing' | 'invalid'): void {
+  if (gen.state.kind === 'pending') {
+    gen.worker?.terminate();
+    gen.worker = null;
+  }
+  gen.id++;
+  gen.state = { kind };
+  $('board').classList.remove('busy');
+  for (const id of ['front', 'back', 'steps', 'capNo']) $(id).replaceChildren();
+  for (const id of ['copy', 'pdf', 'toggleSol']) $<HTMLButtonElement>(id).disabled = true;
+  setStatus('printMsg');
+  setStatus('toast');
+  markBatchStale();
+  updateLanguageLink();
+  renderGenerationStatus();
+}
+
 function validatedCode(): PuzzleCode | null {
   const field = input('seed');
-  const code = parseCode(field.value);
-  field.setCustomValidity(code ? '' : messages[language].invalidCode);
-  if (!code) field.reportValidity();
-  return code;
+  if (codeError(field.value)) {
+    clearSelection('invalid');
+    field.reportValidity();
+    return null;
+  }
+  field.setCustomValidity('');
+  return parseCode(field.value);
 }
 
 function updateLanguageLink(): void {
   if (!languageLink || gen.state.kind === 'idle') return;
-  const code = gen.state.kind === 'ready' ? puzzleCode(gen.state.puzzle) : formatCode(gen.state.code);
-  languageLink.hash = encodeURIComponent(code);
+  languageLink.hash = encodeURIComponent(input('seed').value);
 }
 
 type LanguageTransition = {
@@ -239,7 +277,18 @@ function restoreLanguageTransition(): ReturnType<typeof restoreBatch> {
   } catch { /* ignore unavailable storage or a broken saved transition */ }
 }
 
-function setCode(code: PuzzleCode): void {
+function setCode(code: PuzzleCode, keepNumber = false): void {
+  const limit = codeLimit(code);
+  if (!keepNumber && code.seed > limit) code = { ...code, seed: 1 };
+  input('batchCount').max = String(worksheetLimit(code));
+  $('easyOptions').hidden = worksheetLimit(code) === 50;
+  const single = codeLimit({ ...code, doubleSided: false });
+  const duplex = codeLimit({ ...code, doubleSided: true });
+  const showNote = single < maxSeed && code.profile !== 'A';
+  $('catalogueNote').hidden = !showNote;
+  setStatus('catalogueNote', showNote ? () => messages[language].catalogueNote(code.profile, single, duplex) : undefined);
+  $<HTMLButtonElement>('prev').disabled = code.seed === 1;
+  $<HTMLButtonElement>('next').disabled = code.seed === limit;
   input('seed').value = formatCode(code);
   input('seed').setCustomValidity('');
   select('profile').value = code.profile;
@@ -282,6 +331,10 @@ function startWorker(): Worker {
 }
 
 function request(): void {
+  if (codeError(input('seed').value)) {
+    clearSelection('invalid');
+    return;
+  }
   markBatchStale();
   const st = settings();
   const wasPending = gen.state.kind === 'pending';
@@ -326,6 +379,7 @@ function done(p: Puzzle | null, error: GenerationError = 'noPuzzle'): void {
     renderGenerationStatus();
     return;
   }
+  $<HTMLButtonElement>('toggleSol').disabled = false;
   $<HTMLButtonElement>('pdf').disabled = false;
   $<HTMLButtonElement>('copy').disabled = false;
   show();
@@ -481,6 +535,9 @@ async function generateBatch(
   const worker = createWorker();
   const { puzzles } = snapshot;
   const { code, count } = progress;
+  const limit = codeLimit(code);
+  const worksheet = new Worksheet();
+  for (const puzzle of puzzles) worksheet.accept(puzzle);
   let cancel: (() => void) | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
@@ -488,7 +545,8 @@ async function generateBatch(
       signal.addEventListener('abort', cancel, { once: true });
       const next = () => {
         const seed = progress.nextSeed;
-        if (maxSeed - seed + 1 < count - puzzles.length) {
+        if ((limit === maxSeed && maxSeed - seed + 1 < count - puzzles.length) ||
+            (limit < maxSeed && puzzles.length + snapshot.skipped >= limit) || snapshot.skipped >= 4 * count) {
           reject(() => messages[language].batchExhausted(puzzles.length, count, snapshot.skipped));
           return;
         }
@@ -509,9 +567,9 @@ async function generateBatch(
           return;
         }
         const p = data.puzzle;
-        if (p) puzzles.push(p);
+        if (p && worksheet.accept(p)) puzzles.push(p);
         else snapshot.skipped++;
-        progress.nextSeed++;
+        progress.nextSeed = limit < maxSeed && data.id === limit ? 1 : data.id + 1;
         if (puzzles.length === count) resolve();
         else next();
       };
@@ -561,8 +619,9 @@ function storeBatch(snapshot: BatchSnapshot, progress?: BatchProgress): StoredBa
 function restoreBatch(stored: StoredBatch): { snapshot: BatchSnapshot; progress?: BatchProgress } | undefined {
   const { progress, puzzles, ...settings } = stored;
   if ((!progress && !puzzles.length) || puzzles.some(puzzle => !puzzle.singleSided)) return;
-  if (progress && (!Number.isInteger(progress.count) || progress.count <= puzzles.length || progress.count > 50 ||
-      !Number.isInteger(progress.nextSeed) || progress.nextSeed < progress.code.seed)) return;
+  if (progress && (!Number.isInteger(progress.count) || progress.count <= puzzles.length ||
+      progress.count > worksheetLimit(progress.code) || !Number.isInteger(progress.nextSeed) ||
+      progress.nextSeed < 1 || progress.nextSeed > codeLimit(progress.code))) return;
   const snapshot: BatchSnapshot = {
     ...settings,
     inputKey: settings.inputKey ?? (progress && batchInputKey(progress.code, progress.count, settings)),
@@ -577,6 +636,8 @@ function restoreBatch(stored: StoredBatch): { snapshot: BatchSnapshot; progress?
       return { ...puzzle, folds: moves, states };
     }),
   };
+  const worksheet = new Worksheet();
+  if (!snapshot.puzzles.every(p => worksheet.accept(p))) return;
   return { snapshot, progress };
 }
 
@@ -624,7 +685,10 @@ function setBatchStale(): void {
 }
 
 function markBatchStale(): void {
-  if (batchState.kind === 'ready' && !batchMatchesSettings(batchState.snapshot)) setBatchStale();
+  if (batchState.kind !== 'ready' && batchState.kind !== 'generating') return;
+  if (batchMatchesSettings(batchState.snapshot)) return;
+  if (batchState.kind === 'generating') batchState.controller.abort();
+  setBatchStale();
 }
 
 function previewBatch(): void {
@@ -634,16 +698,21 @@ function previewBatch(): void {
   const statusId = 'batchMsg';
   const count = input('batchCount').valueAsNumber;
   $(statusId).hidden = false;
-  if (!Number.isInteger(count) || count < 1 || count > 50 || code.seed + count - 1 > maxSeed) {
-    setStatus(statusId, () => messages[language].batchLimits);
+  const limit = worksheetLimit(code);
+  if (!Number.isInteger(count) || count < 1 || count > limit || code.seed + count - 1 > maxSeed) {
+    setStatus(statusId, () => limit < 50 ? messages[language].easyLimit : messages[language].batchLimits);
     return;
   }
   const options = batchOptions();
   const snapshot = { ...options, puzzles: [], skipped: 0, inputKey: batchInputKey(code, count, options) };
-  void runBatch(snapshot, { code, count, nextSeed: code.seed });
+  void runBatch(snapshot, { code, count, nextSeed: code.seed > codeLimit(code) ? 1 : code.seed });
 }
 
 async function runBatch(snapshot: BatchSnapshot, progress: BatchProgress): Promise<void> {
+  if (!batchMatchesSettings(snapshot)) {
+    setBatchStale();
+    return;
+  }
   const start = $<HTMLButtonElement>('batchPreviewButton');
   const cancel = $<HTMLButtonElement>('batchCancel');
   const statusId = 'batchMsg';
@@ -660,8 +729,12 @@ async function runBatch(snapshot: BatchSnapshot, progress: BatchProgress): Promi
     cancel.hidden = true;
     await showBatch(snapshot);
   } catch (e) {
-    batchState = { kind: 'empty' };
-    setStatus(statusId, () => pdfError(e, messages[language].makePreview));
+    // A settings change has already transitioned to stale. Only the active
+    // request can report a cancellation or a generation error.
+    if (batchState.kind === 'generating' && batchState.controller === controller) {
+      batchState = { kind: 'empty' };
+      setStatus(statusId, () => pdfError(e, messages[language].makePreview));
+    }
   } finally {
     cancel.hidden = true;
     start.disabled = false;
@@ -675,7 +748,10 @@ async function showBatch(snapshot: BatchSnapshot): Promise<void> {
   }
   const { puzzles, skipped, paper, cell, color, ink } = snapshot;
   const appearanceFor = (p: Puzzle) => ({ ...ink, sheet: sheetColor(p, color) });
-  const range = `${puzzleCode(puzzles[0]!)}-${puzzleCode(puzzles[puzzles.length - 1]!)}`;
+  const span = (a: Puzzle, b: Puzzle) => a === b ? puzzleCode(a) : `${puzzleCode(a)}–${puzzleCode(b)}`;
+  const wrap = puzzles.findIndex((p, i) => i > 0 && p.seed < puzzles[i - 1]!.seed);
+  const range = wrap < 0 ? span(puzzles[0]!, puzzles.at(-1)!)
+    : `${span(puzzles[0]!, puzzles[wrap - 1]!)}, ${span(puzzles[wrap]!, puzzles.at(-1)!)}`;
   const start = $<HTMLButtonElement>('batchPreviewButton');
   const answers = $<HTMLButtonElement>('batchAnswers');
   const puzzlesPdf = $<HTMLButtonElement>('batchPdf');
@@ -775,6 +851,11 @@ function initPrint(): void {
   };
   $('calib').onclick = () => void download('foldopia-calibration.pdf', o => calibrationPdf(o, canvasLabeler, language));
   $('batchPreviewButton').onclick = previewBatch;
+  $('addDecoys').onclick = () => {
+    setCode({ ...settings(), decoyPercent: 5 });
+    request();
+    input('batchCount').focus();
+  };
   $('batchCancel').onclick = () => {
     if (batchState.kind === 'generating') batchState.controller.abort();
   };
@@ -799,7 +880,8 @@ function init(): void {
   const restoredBatch = languageLink ? restoreLanguageTransition() : undefined;
   const hash = location.hash.slice(1).replace(/^%25/i, '%');
   const linkedCode = parseCode(hash) ?? parseCode(hash.replace(/^n/, `${savedCode?.profile ?? legacyDefaultProfile}-`));
-  setCode(linkedCode ?? savedCode ?? defaultCode);
+  setCode(linkedCode ?? savedCode ?? defaultCode, true);
+  if (!linkedCode && looksLikeCode(hash)) input('seed').value = hash;
 
   const applyCode = () => {
     const code = validatedCode();
@@ -807,7 +889,10 @@ function init(): void {
     setCode(code);
     request();
   };
-  input('seed').addEventListener('input', () => input('seed').setCustomValidity(''));
+  input('seed').addEventListener('input', () => clearSelection('editing'));
+  input('seed').addEventListener('blur', () => {
+    if (gen.state.kind === 'editing') applyCode();
+  });
   input('seed').addEventListener('change', applyCode);
   input('seed').addEventListener('keydown', event => {
     if (event.key === 'Enter') input('seed').blur();
@@ -821,9 +906,11 @@ function init(): void {
     request();
   });
   window.addEventListener('hashchange', () => {
-    const code = parseCode(location.hash.slice(1).replace(/^%25/i, '%'));
-    if (!code) return;
-    setCode(code);
+    const value = location.hash.slice(1).replace(/^%25/i, '%');
+    const code = parseCode(value);
+    if (code) setCode(code, true);
+    else if (looksLikeCode(value)) input('seed').value = value;
+    else return;
     request();
   });
   input('decoy').addEventListener('input', () => {
@@ -832,7 +919,7 @@ function init(): void {
   });
   const step = (delta: number) => {
     const current = settings();
-    setCode({ ...current, seed: Math.max(1, Math.min(maxSeed, current.seed + delta)) });
+    setCode({ ...current, seed: Math.max(1, Math.min(codeLimit(current), current.seed + delta)) });
     request();
   };
   $('next').onclick = () => step(1);
@@ -863,6 +950,7 @@ function init(): void {
     $(id).addEventListener('change', markBatchStale);
   }
   request();
+  if (gen.state.kind === 'invalid') return;
   if (restoredBatch?.progress) void runBatch(restoredBatch.snapshot, restoredBatch.progress);
   else if (restoredBatch) void showBatch(restoredBatch.snapshot);
   else if (!linkedCode && !savedCode) previewBatch();

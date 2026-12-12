@@ -18,11 +18,16 @@ export function isValid(m: State): boolean {
   const transforms: Affine[] = [];
   let count = 0;
   let ki = 0;
-  for (const p of m.values()) {
-    if (!p.stack.length) return false;
+  for (const [key, p] of m) {
+    if (key !== `${p.X},${p.Y}` || !p.stack.length) return false;
     for (const [h, e] of p.stack.entries()) {
       if (!Number.isInteger(e.f) || e.f < 0 || e.f >= NB.length || transforms[e.f]) return false;
       if (e.id !== Math.floor(e.f / 4) || e.q !== QS[e.f % 4]) return false;
+      // Each reflection reverses orientation and flips the exposed face.
+      const [a, b, c, d, tx, ty] = e.t;
+      if (Math.abs(a) + Math.abs(b) !== 1 || Math.abs(c) + Math.abs(d) !== 1 ||
+          a*d - b*c !== 1 - 2*e.up || (e.up !== 0 && e.up !== 1) ||
+          tx % S !== 0 || ty % S !== 0) return false;
       const [dx, dy] = QOFF[e.q];
       const [x, y] = ap(e.t, e.id % N * S + dx, Math.floor(e.id / N) * S + dy);
       if (x !== p.X || y !== p.Y) return false;

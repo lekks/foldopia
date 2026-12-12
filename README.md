@@ -17,11 +17,17 @@ the same puzzle code produces a different sheet in a later release.
 - **A and B** use full folds along grid lines. The generator finds the shortest
   solution within that move set. A takes 2–3 folds and B takes 4–5.
 - **C through H** include diagonals and may require flaps or tucks. The generator
-  checks for simpler endings. A shorter solution using different special moves
+  checks for shorter answers, unnecessary steps and simpler folds. A shorter solution using different special moves
   may still exist. The star rating is an estimate.
 - **Saving a puzzle.** A code reproduces a puzzle within the same generator
   version and settings. For a permanent copy, save the PDF with its solution.
   For worksheets, save the separate answers PDF too.
+
+Without decoys, A has 33 single-sided and 103 duplex designs. B has 983 and
+22,064 respectively. These catalogues exclude rotated and reflected prints.
+C–H generate on demand from numbers 1–999999. Different numbers can yield
+the same puzzle. Each worksheet skips repeated designs and answers across
+all profiles. See [how worksheets wrap](docs/printing.md).
 
 See the [quality goals](docs/roadmap.md) and [comparison procedure](docs/algorithm.md#11-evaluating-generator-changes).
 
@@ -45,7 +51,8 @@ calibration sheet for measuring the printer's offset. See [docs/printing.md](doc
 The standalone page embeds the WASM generator and runs it in a Web Worker.
 
 If you have Make installed, use `make build`, `make test`, or `make check` to run
-the corresponding npm scripts. Run `make dev` and open <http://127.0.0.1:8080/>
+the corresponding npm scripts. Run `FULL_CATALOGUE=1 make check` to replay
+the full A and B catalogues. Run `make dev` and open <http://127.0.0.1:8080/>
 for local development. The server rebuilds the page as sources change. Refresh
 the browser to see the updated page. To use another port, run `make dev PORT=8081`.
 

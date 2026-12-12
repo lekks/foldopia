@@ -18,6 +18,8 @@ See [candidate search](#6-candidate-search), [shortcut detection](#71-checking-t
 | `src/core/fold.ts` | `applyFold`, `onSide`, `movesAt` | §4 |
 | `src/core/validity.ts` | `isValid` | §5 |
 | `src/core/wasm/generator.cpp` | C++ generator, random number generator, validity, search and painting | §4–8 |
+| `src/core/easy.ts`, `src/core/wasm/catalogue.h` | A and B without decoys | §6.4 |
+| `src/core/print-key.ts` | Print symmetries and answer comparison | §6.4 |
 | `src/core/wasm.ts` | WASM adapter, parameter checks and retries | §6 |
 | `src/core/short-solution.ts` | Shortcut search | §7.1 |
 | `src/core/verify.ts` | Independent solution replay | §5, §9 |
@@ -40,8 +42,9 @@ See [candidate search](#6-candidate-search), [shortcut detection](#71-checking-t
   whose bottom face is entirely the other (black on one side, white on the other).
 
 The model requires two solid outer faces. Single-sided puzzles must expose
-only the printed front on both sides of the folded square. The unprinted back
-counts as neutral even on white paper.
+only the printed front on both sides of the folded square. The stored back stays neutral. A second shortcut check treats the unprinted back
+as white paper. This prevents a shorter answer with default white ink while
+keeping the supplied solution usable with a custom light shade.
 
 ## 2. Core idea: generate forward, paint afterwards
 
@@ -225,7 +228,8 @@ pocket from the hinge side. The motion is **not** simulated (see §10).
 ## 5. Flat-fold validity check
 
 Both `valid` in C++ and `isValid` in TypeScript require every facet exactly
-once at its transformed centroid. Neighbouring facets must agree on the
+once at its transformed centroid. A grid isometry must preserve length and
+its orientation must agree with the exposed paper side. Neighbouring facets must agree on the
 midpoint and one endpoint of the shared edge, so the entire edge coincides.
 
 This check is what makes flaps and tucks safe. It decides whether a given layer order
@@ -272,13 +276,13 @@ Tests used during development, which are not yet in the repo:
 
 | UI control                 | parameter | values                                               |
 |----------------------------|-----------|------------------------------------------------------|
-| Номер задания              | `seed`    | 1 … 999999                                           |
+| Номер задания              | `seed`    | 1 … 999999, except A and B without decoys (§6.4)           |
 | Сложность                  | `level`   | `easy` [2,3], `mid` [4,5], `hard` [6,8] by default (`foldRange`)    |
 | Диагонали                  | `diag`    | exact number of diagonal folds, 0–3                  |
 | Приёмы                     | `tech`    | 0 full only; 1 + flaps (≥1 required); 2 + tucks (≥1 tuck required) |
 | Ложные клетки              | `decoy`   | probability 0–0.5                                    |
 
-The interface maps A–H to parameters in `src/web/profiles.ts`.
+The interface and generator share profile parameters in `src/core/difficulty.ts`.
 `foldRange` in `src/core/difficulty.ts` sets the allowed length of the
 displayed solution. Each diagonal counts as one fold.
 
@@ -326,26 +330,93 @@ for attempt in 1..18000:
     if res passes the print and validity checks: stop
 ```
 
-The adapter tries up to 32 deterministic seeds when a candidate fails the
-shortcut check. If the search returns no candidate, only hard puzzles and
-profiles with diagonals retry. Every attempt uses the same fold range.
+For a single-sided puzzle with a required flap or tuck, try a targeted
+finish once all required moves are present and the minimum length is at
+most two steps away. Shuffle the full grid folds that reduce each oversized
+dimension to four cells. Accept only a filled square of the allowed length
+with both faces from the printed front. Fall back to regular proposals on
+failure. For minimum lengths of six or more, aim to complete the diagonals
+two moves before that minimum, wait two folds before trying a tuck and
+sample at most eight shuffled crease combinations per tuck proposal.
+
+The adapter normally tries up to 32 deterministic seeds after shortcut
+rejections. D, single-sided puzzles with tucks and A/B decoy blocks get 128.
+If the kernel returns no candidate, only hard puzzles, profiles with
+diagonals and decoy blocks retry. The fold range stays fixed. B without
+decoys uses the index below instead of the random search.
 
 ### 6.4 Randomness and determinism
 
 `Rng` uses mulberry32 with initial state
 `(seed + retry·1000000)·7919 + 17 + diag·104729 + tech·1299709` modulo 2³².
-The public seed range is 1–999999. Each retry has its own disjoint range.
-The same inputs on the same code version give the same puzzle. Decoys are drawn
+The maximum public seed is 999999. Each retry has its own disjoint range.
+The same inputs on the same build give the same puzzle. Decoys are drawn
 after the folds, but can reveal a shortcut that changes the accepted solution.
 
-### 6.5 Measured performance (node, prototype)
+#### Print allocation and worksheets
 
-All 36 combinations of level × diag × tech: 0 failures, 0 verification errors.
-Typical time is 5–300 ms. Worst cases: about 3 s for hard with tucks, and about 6 s
-for 3 diagonals plus tucks. In the page, generation runs in a Web Worker
-(`src/web/worker.ts`, bundled into the page as a string and started from a Blob URL).
-A newer request terminates the running worker. In headless Chrome the worker answers
-in about 0.26 s for the default settings.
+A without decoys uses a finite index in `src/core/easy.ts`. Enumerating
+all two- and three-step full grid folds from 8×8 to 4×4, retaining front-only
+prints and trying both colour assignments yields 248 exact prints, 62 up to
+rotation and 33 up to rotation and reflection. Duplex printing permits 103
+classes under rotation and reflection. The public codes are A-1 through A-33
+and %A-1 through %A-103. Older numbers above these limits are retired.
+
+The index stores one kernel seed per class. Visit raw WASM seeds in ascending
+order and refine each solution. Reserve tutorial seed 31 first and insert
+it at A-31. Keep classes in order of first appearance. If an answer was
+already used, take the next seed in that class with a fresh answer.
+`test/easy.test.ts` independently enumerates the folds and verifies both sets.
+
+B without decoys has 983 single-sided designs (282 four-fold and 701
+five-fold) and 22,064 duplex designs (2,628 and 19,436). On first use the
+kernel enumerates paths of length two through five in increasing order.
+It tracks only the cell and paper side exposed at each position. The first
+occurrence of each print under all eight square symmetries is shortest.
+Paths of length two and three exclude A designs. For a single-sided print,
+also exclude a shorter path that exposes precisely the dark cells and a
+subset of the light cells with the white back supplying the remainder.
+When both colour assignments give distinct prints, use different orientations
+so they have different exposed cells. Shuffle both indexes deterministically.
+Replay the selected path with the full layer model. Run
+`FULL_CATALOGUE=1 make check` to verify every entry including duplex B.
+
+C–H use the requested number directly, with or without decoys. Their full
+range is 1–999999. No list of source seeds or previous requests is involved.
+Distinct numbers can yield the same print. Enforce uniqueness within each
+worksheet by filtering the actual generated puzzles as described below.
+
+With decoys, A and B assign codes in blocks of 100 for each profile, print
+mode and decoy setting. Require at least one actual decoy. Exclude exact
+repeats across the block. Each half of 50 also excludes rotations,
+reflections and reused answers. Direct links reconstruct preceding
+allocations. The worker caches retry indices and keys for one block.
+
+Every worksheet filters repeats independently across block boundaries. The
+key contains every quarter of both faces, transforming cell positions and
+quarter directions together. Take the smallest key over all rotations and
+reflections. Numbers, instructions, ink choices and background do not affect it.
+A second key compares the two sets of original quarter faces exposed in the
+final square, ignoring their order, colour and decoys. This key uses fixed
+sheet coordinates. Colour inversion combined with a rotation can still give
+a related puzzle. Both keys are reserved together on acceptance. Separate
+worksheets can overlap.
+
+Worksheets are single-sided. Without decoys, A wraps at 33 and B at 983.
+Start at 1 for a duplex number beyond the corresponding single-sided limit.
+A without decoys allows up to 33 puzzles. Other worksheets allow up to 50.
+Outside the catalogues the search stops at 999999. A resumed worksheet
+rebuilds both sets from accepted puzzles. Acceptance and skipping both
+advance the code. A worksheet becomes ready only at the requested size.
+Exhausting the range or reaching four skips per requested puzzle in total
+stops the search with an error.
+
+### 6.5 Performance
+
+Generation runs in a Web Worker (`src/web/worker.ts`). A newer request
+terminates the running worker. Direct links near the end of an A/B decoy block
+may rebuild up to 99 preceding allocations. Complex puzzles can take
+seconds. See §11.4 for measurements on a fixed sample.
 
 ## 7. Painting the sheet
 
@@ -356,7 +427,7 @@ for each position p of the final 4×4:
     bot = p.stack.first; faces[bot.id][1 − bot.up][bot.q] = other colour
 ```
 
-`topColor` is random. Exactly 64 quarter faces get each colour, i.e. 16 cells' worth on
+The search draws `topColor` randomly. The B index supplies it explicitly. Exactly 64 quarter faces get each colour, i.e. 16 cells' worth on
 each side.
 
 **Decoys ("ложные клетки").** For every face that is entirely neutral, with probability
@@ -377,9 +448,27 @@ It also needs at least one move per dimension still larger than four cells.
 Folding the longer side produces the same stack turned over, so one choice of
 moving side per crease suffices.
 
-For a complex solution, the search also tries to finish with full grid-line
-folds after each diagonal, flap or tuck in the generated path. A candidate has
-three possible outcomes.
+For C, try a full diagonal anywhere among the grid folds in a shorter
+answer. Cache geometric transfers for each rectangle size and diagonal,
+then apply them to the visible colours. For D also check paths of equal
+length to catch a flap that can be bypassed entirely. The kernel prevents
+diagonal profiles from having 16 fully printed cells of each colour, which
+would be necessary for a grid-only answer.
+
+For E–H, check one full diagonal anywhere in a path of up to four moves.
+After each recorded prefix try a different full diagonal followed by up to
+three grid folds. Also search for a full grid finish after each diagonal,
+flap or tuck. Repeat shortcut checks on single-sided prints with a white
+back. For C and D include grid-only ties on white paper.
+
+For answers with multiple diagonals or special techniques, test every proper
+subsequence, keeping crease coordinates unchanged. Recheck layer access,
+connected components and pocket depths after omissions. Separately try
+replacing each flap or tuck with a full fold in either direction and each
+partial tuck with a flap. Reject a candidate if one of these simplifications
+works. The public profiles have at most eight moves.
+
+A candidate has three possible outcomes.
 
 - Keep it if the search finds no shorter path.
 - Keep the print and replay a shorter path if it still fits the profile.
@@ -431,11 +520,13 @@ The weights are hand-picked and not calibrated (§10).
    hard. There is no limit on layer count.
 
 ### Puzzle quality
-5. **Partial shortcut coverage.** Section 7.1 covers full grid-line folds. The
-   search does not explore new diagonal, flap or tuck sequences. It cannot
-   establish global minimality for those techniques or prove uniqueness.
-6. **Wasted moves.** Nothing prevents a move that undoes the previous one, such as
-   folding back along the same line. This inflates the fold count and the score.
+5. **Partial shortcut coverage.** The checks in §7.1 do not enumerate arbitrary
+   combinations of multiple diagonals, flaps and tucks. Global minimality and
+   uniqueness remain open for complex profiles.
+6. **Related designs.** Beyond the finite catalogues, repeated prints and
+   answers can occur across worksheets. Different answers can use related
+   crease patterns.
+
 7. **Uncalibrated difficulty.** The score weights are guesses that have not been
    compared with the 100 levels of the original game or with player data.
 8. **Visual hints.** Painted regions often show the fold structure directly, for
@@ -508,6 +599,34 @@ review methods. A successful test run alone cannot establish those results.
 4. Record limitations and any impact on saved puzzle codes. Updating snapshots
    does not itself require a version bump. Release actions still require
    review, manual testing and explicit approval.
+
+### 11.4 Shortcut and variety review against 6b9880b
+
+Eight of 27 baseline cases changed. Replay with the
+original decoy settings confirmed the following alternatives. The counts
+compare two answers on the old sheet.
+
+| Old samples | Folds | Reason |
+|---|---|---|
+| Easy 27, 127, 227 with two diagonals | 4 → 3 | One alternative diagonal sufficed. |
+| Duplex mid 27 with two diagonals | 5 → 4 | Two straight folds before a different diagonal. |
+| Duplex mid 117 with a flap | 5 → 5 | Full folds bypassed the flap. |
+| Single-sided mid 101 with one diagonal and a flap | 5 → 4 | White paper allowed a straight solution. |
+| Single-sided mid 101 with three diagonals and a tuck | 6 → 5 | An alternative diagonal bypassed the tuck. |
+| Duplex hard 101 with two diagonals and a tuck | 6 → 5 | An alternative diagonal bypassed the tuck. |
+
+On a single-sided sample without decoys, H-28 and H-35 had identical
+prints. E-13 and E-16 were related by symmetry. A worksheet accepts only
+the first occurrence and continues to the next number. All these codes
+remain independently accessible.
+
+The first replacement for single-sided mid 101 with three diagonals also
+allowed a full under-fold instead of the tuck at step three. The new
+substitution check rejects it. All replacements pass replay and profile
+checks. Existing codes can change and out-of-range A/B catalogue links now
+show an error. On Node 24.22.3 the three-round benchmark median for six
+puzzles fell from 2733 to 826 ms. The duplex hard case rose from 165 to
+263 ms. These timings describe this sample only.
 
 ## 12. References
 

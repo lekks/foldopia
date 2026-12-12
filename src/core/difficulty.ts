@@ -1,6 +1,27 @@
 import { isDiagonal } from './geometry.ts';
 import type { Level, Move, MoveKind, Tech } from './types.ts';
 
+export const profiles = {
+  A: { level: 'easy', diag: 0, tech: 0 },
+  B: { level: 'mid', diag: 0, tech: 0 },
+  C: { level: 'mid', diag: 1, tech: 0 },
+  D: { level: 'mid', diag: 1, tech: 1 },
+  E: { level: 'hard', diag: 2, tech: 1 },
+  F: { level: 'hard', diag: 2, tech: 2 },
+  G: { level: 'hard', diag: 3, tech: 1 },
+  H: { level: 'hard', diag: 3, tech: 2 },
+} as const satisfies Record<string, { level: Level; diag: number; tech: Tech }>;
+
+export type Profile = keyof typeof profiles;
+export const profileIds = Object.keys(profiles) as Profile[];
+
+export function profileFor(level: Level, diag: number, tech: Tech): Profile | undefined {
+  return profileIds.find(id => {
+    const p = profiles[id];
+    return p.level === level && p.diag === diag && p.tech === tech;
+  });
+}
+
 export function foldRange(level: Level, diag: number, tech: Tech, single: boolean): [number, number] {
   const min = Math.max(diag + 2, tech === 2 ? 4 : 2);
   const easyMax = Math.max(3, min, single && diag > 0 ? 4 : 0);
