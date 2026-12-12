@@ -45,6 +45,7 @@ const PAINT = ['N', 'B', 'W'] as const satisfies readonly Paint[];
 interface Kernel {
   memory: WebAssembly.Memory;
   set_neighbor(facet: number, edge: number, neighbor: number, x: number, y: number): void;
+  has_shortcut(length: number, single: number): number;
   generate_puzzle(seed: number, lo: number, hi: number, decoy: number, diag: number, tech: number, single: number): number;
 }
 
@@ -123,6 +124,10 @@ export function createGenerator(module: WebAssembly.Module) {
         seed, level, decoy, diag, tech, ...(singleSided ? { singleSided } : {}), folds, states, faces, topColor, decoys, stars,
       });
       if (accepted) {
+        // The kernel still holds this candidate's paint. Refinement may have
+        // shortened its answer, so use the accepted length as the upper bound.
+        if (level === 'hard' && diag >= 2 && tech &&
+            kernel.has_shortcut(accepted.folds.length, +singleSided)) continue;
         if (reserve && !reserve(accepted)) continue;
         return accepted;
       }

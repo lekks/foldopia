@@ -575,6 +575,7 @@ int paint_offset(int facet, int face) { return (facet / 4 * 2 + face) * 4 + face
 constexpr int ResultCapacity = 4 + Facets * 2 + MaxFolds * (12 + Facets)
     + (MaxFolds + 1) * (1 + Facets * 11);
 int32_t result[ResultCapacity];
+#include "shortcut.h"
 
 struct Output {
     int32_t *next = result;
@@ -668,6 +669,11 @@ bool serialize(Search &search, Rng &rng, double decoy, int diag, bool single, in
 } // namespace
 
 extern "C" {
+int has_shortcut(int length, int single) {
+    if (length < 3 || length > 8) return 0;
+    return shortcut::found(length, false, !single) || (single && shortcut::found(length, true, true));
+}
+
 void set_neighbor(int facet, int edge, int neighbor, int x, int y) {
     // Grid edges meet at a cell corner, diagonal edges at its centre.
     const int offset = x % S && y % S ? S / 2 : 0;

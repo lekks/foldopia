@@ -32,7 +32,7 @@ export function buildGeneratorWasm() {
     execFileSync(compiler, [
       '--target=wasm32', `-fuse-ld=${linker}`,
       '-std=c++17', '-O3', '-mbulk-memory', '-nostdlib', '-ffreestanding', '-fno-exceptions', '-fno-rtti',
-      '-Wl,--no-entry,--strip-all,--export=set_neighbor,--export=generate_puzzle,-z,stack-size=262144',
+      '-Wl,--no-entry,--strip-all,--export=set_neighbor,--export=has_shortcut,--export=generate_puzzle,-z,stack-size=262144',
       generatorSource, '-o', binary,
     ], { stdio: 'inherit' });
     return readFileSync(binary);

@@ -6,7 +6,7 @@ looks for shortcuts on the actual print. The goal is a solvable puzzle with
 a clear answer and a difficulty that matches the selected profile.
 
 See [candidate search](#6-candidate-search), [shortcut detection](#71-checking-the-printed-puzzle-for-shortcuts),
-[scoring](#8-difficulty-score) and [how to compare versions](#11-evaluating-generator-changes).
+[scoring](#8-difficulty-score), the [independent shortcut audit](audit.md) and [how to compare versions](#11-evaluating-generator-changes).
 
 ### Code map
 
@@ -464,6 +464,8 @@ diagonal profiles from having 16 fully printed cells of each colour, which
 would be necessary for a grid-only answer.
 
 For E–H, check one full diagonal anywhere in a path of up to four moves.
+For answers of six or more moves, the final WASM check also covers
+five moves with one diagonal, using a white back for single-sided paper.
 After each recorded prefix try a different full diagonal followed by up to
 three grid folds. Also search for a full grid finish after each diagonal,
 flap or tuck. Repeat shortcut checks on single-sided prints with a white
@@ -483,6 +485,27 @@ A candidate has three possible outcomes.
   Rebuild the intermediate states, final colours and star rating.
 - Retry deterministically if the shortcut violates the minimum length or
   bypasses a required technique. This can change the print for an existing code.
+
+### 7.2 Final E–H check
+
+After refinement the adapter calls `has_shortcut` on the candidate still
+in WASM output memory. The bound is the refined answer length minus one.
+`src/core/wasm/shortcut.h` starts flat and tries full folds in increasing
+path length with any number of diagonals. It tracks collisions between
+exposed quarter faces, stopping a branch as soon as neither direction
+can retain 64 stacks of each colour. It tries up to 200,000 creases on
+the actual print and another 200,000 with a white back for single-sided
+paper. If the last pass reaches its limit before completing depth five
+and the answer is longer, run a separate five-fold search with exactly
+one diagonal. It starts with grid folds on a rectangle, switches to grid
+folds only after the diagonal, and skips paths whose remaining moves
+cannot reduce both dimensions to four. A witness triggers the next
+deterministic retry. The general search can still leave longer or
+multi-diagonal shortcuts unresolved.
+
+The [offline audit](audit.md) implements the geometry separately and
+replays witnesses with the layer engine. Both searches use similar
+branch ordering, so increasing the audit budget can expose extra cases.
 
 ## 8. Difficulty score
 
