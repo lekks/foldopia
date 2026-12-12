@@ -1,5 +1,5 @@
-import { hasShortSolution } from './short-solution.ts';
-// All search and painting run inside WASM. This adapter reads the accepted puzzle.
+import { refineSolution } from './short-solution.ts';
+// WASM generates a candidate. The same shortcut check applies to both generators.
 import { NB, QS } from './geometry.ts';
 import type { Affine, CellPaint, Level, Move, Paint, Puzzle, Side, Solid, State, Tech } from './types.ts';
 
@@ -37,7 +37,6 @@ export function createGenerator(module: WebAssembly.Module) {
       const faces: CellPaint[] = [];
       const face = () => ({ n: PAINT[take()]!, e: PAINT[take()]!, s: PAINT[take()]!, w: PAINT[take()]! });
       for (let i = 0; i < NB.length / 4; i++) faces.push([face(), face()]);
-      if (level === 'hard' && hasShortSolution(faces)) continue;
       const folds: Move[] = [];
       for (let i = 0; i < foldCount; i++) {
         const kind = take(), t = LINES[take()]!, c = take(), side = take() as Side;
@@ -70,7 +69,10 @@ export function createGenerator(module: WebAssembly.Module) {
         }
         states.push(state);
       }
-      return { seed, level, decoy, diag, tech, ...(singleSided ? { singleSided } : {}), folds, states, faces, topColor, decoys, stars };
+      const accepted = refineSolution({
+        seed, level, decoy, diag, tech, ...(singleSided ? { singleSided } : {}), folds, states, faces, topColor, decoys, stars,
+      });
+      if (accepted) return accepted;
     }
     return null;
   };

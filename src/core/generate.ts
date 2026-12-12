@@ -1,4 +1,4 @@
-import { hasShortSolution, requiresDiagonal } from './short-solution.ts';
+import { refineSolution, requiresDiagonal } from './short-solution.ts';
 // TypeScript reference for the benchmark and the independent solution verifier.
 import { applyFold, onSide } from './fold.ts';
 import { ap, isDiagonal, mirror, N, QS, T } from './geometry.ts';
@@ -9,7 +9,7 @@ import { isValid } from './validity.ts';
 
 // Changing anything below that draws from the RNG changes every sheet for a given seed. See docs/roadmap.md §1.4.
 
-import { foldRange } from './difficulty.ts';
+import { foldRange, solutionStars } from './difficulty.ts';
 
 const isDiag = (f: Move): boolean => isDiagonal(f.t);
 
@@ -120,7 +120,8 @@ export function generate(seed: number, level: Level = 'mid', decoy = 0, diag = 0
       if (level === 'hard' || diag > 0) continue;
       return null;
     }
-    if (level !== 'hard' || !hasShortSolution(puzzle.faces)) return { ...puzzle, seed };
+    const accepted = refineSolution(puzzle);
+    if (accepted) return { ...accepted, seed };
   }
   return null;
 }
@@ -161,12 +162,7 @@ function generateCandidate(seed: number, level: Level, decoy: number, diag: numb
     }
   }
 
-  const count = (k: MoveKind) => folds.filter(f => f.kind === k).length;
-  let switches = 0;
-  for (let i = 1; i < folds.length; i++) if (folds[i]!.t !== folds[i - 1]!.t) switches++;
-  const score = folds.length + folds.filter(f => f.dir === 'under').length * 0.6 + switches * 0.4
-    + folds.filter(isDiag).length * 1.2 + count('flap') * 1 + count('tuck') * 1.8 + decoy * 6;
-  const stars = Math.max(1, Math.min(5, Math.round((score - 1.5) / 2)));
+  const stars = solutionStars(folds, decoy);
   return { seed, level, decoy, diag, tech, ...(singleSided ? { singleSided } : {}), folds, states, faces, topColor, decoys, stars };
 }
 

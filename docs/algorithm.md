@@ -358,6 +358,29 @@ each side.
 a triangular half instead. Decoys only go on faces that end up hidden inside the
 square, so they cannot break the solution.
 
+### 7.1 Checking the printed puzzle for shortcuts
+
+Both generators pass the painted candidate, including decoys, through
+`refineSolution` in `src/core/short-solution.ts`. For A and B the search considers
+all shorter solutions using full horizontal and vertical folds. A state consists
+of the bounding box and the two visible colours at each quarter. Folding over
+hides the two top faces where paper overlaps. Folding under hides the two
+bottom faces. Those faces can never reappear during full folds. The search
+prunes a branch as soon as either colour has fewer than 64 visible quarters.
+It also needs at least one move per dimension still larger than four cells.
+Folding the longer side produces the same stack turned over, so one choice of
+moving side per crease suffices.
+
+For a complex solution, the search also tries to finish with full grid-line
+folds after each diagonal, flap or tuck in the generated path. A candidate has
+three possible outcomes.
+
+- Keep it if the search finds no shorter path.
+- Keep the print and replay a shorter path if it still fits the profile.
+  Rebuild the intermediate states, final colours and star rating.
+- Retry deterministically if the shortcut violates the minimum length or
+  bypasses a required technique. This can change the print for an existing code.
+
 ## 8. Difficulty score
 
 ```
@@ -406,9 +429,9 @@ The weights are hand-picked and not calibrated (§10).
    retry, but it has no hard bound. Fix with a real retry counter.
 
 ### Puzzle quality
-5. **Uniqueness and shortcuts are not checked.** A sheet generated with 8 moves may have
-   a 3-move solution. The difficulty score describes the *generated* path, not the
-   easiest one, so "hard" may be easy.
+5. **Partial shortcut coverage.** Section 7.1 covers full grid-line folds. The
+   search does not explore new diagonal, flap or tuck sequences. It cannot
+   establish global minimality for those techniques or prove uniqueness.
 6. **Wasted moves.** Nothing prevents a move that undoes the previous one, such as
    folding back along the same line. This inflates the fold count and the score.
 7. **Uncalibrated difficulty.** The score weights are guesses that have not been

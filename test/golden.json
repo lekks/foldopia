@@ -10,7 +10,7 @@
   "seed 27 hard diag 2 tech 0 decoy 0.15": "e0d12c5a6cc0a025",
   "seed 107 easy diag 0 tech 1 decoy 0.15": "9929e55ea92a6717",
   "seed 107 mid diag 0 tech 1 decoy 0.15": "d75ad0215e26b285",
-  "seed 107 hard diag 0 tech 1 decoy 0.15": "3d421ca093481b60",
+  "seed 107 hard diag 0 tech 1 decoy 0.15": "205e3ee56d885c1e",
   "seed 117 easy diag 1 tech 1 decoy 0.15": "d7221fef54538253",
   "seed 117 mid diag 1 tech 1 decoy 0.15": "efcbb0bfd004ab6b",
   "seed 117 hard diag 1 tech 1 decoy 0.15": "4ca64ccc6e85ca5c",
@@ -25,5 +25,5 @@
   "seed 227 mid diag 2 tech 2 decoy 0.15": "ae6f277cee155bee",
   "seed 101 mid diag 1 tech 1 decoy 0.15 single-sided": "171cff8b6bc55fdd",
   "seed 101 mid diag 3 tech 2 decoy 0.15 single-sided": "85aa4c016a103271",
-  "seed 101 hard diag 2 tech 2 decoy 0.2": "25c7d6c19a40fa4f"
+  "seed 101 hard diag 2 tech 2 decoy 0.2": "9974c6dcf199ed8e"
 }
